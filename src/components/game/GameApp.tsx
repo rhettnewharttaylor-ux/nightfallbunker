@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas } from "@react-three/fiber";
+import { Scene } from "./Scene";
+import { Game, HOTBAR, RECIPES, itemName, BANDAGE } from "@/game/sim";
+import { BLOCKS, LEAVES, ORE } from "@/game/world";
+
+const swatch = (i: number) => {
+  const c = BLOCKS[i]?.color ?? [0.5, 0.5, 0.5];
+  return `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
+};
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export default function GameApp() {
+  const game = useMemo(() => new Game(), []);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [, setTick] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [crafting, setCrafting] = useState(false);
+  const [best, setBest] = useState(0);
+
+  useEffect(() => {
+    setBest(Number(localStorage.getItem("hollowdeep-best") || 0));
+    const id = setInterval(() => setTick((t) => t + 1), 120);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (game.status === "dead" && game.nightsSurvived > best) {
+      setBest(game.nightsSurvived);
+      localStorage.setItem("hollowdeep-best", String(game.nightsSurvived));
+    }
+  });
+
+  const lock = useCallback(() => {
+    const c = wrap.current?.querySelector("canvas");
+    c?.requestPointerLock?.();
+  }, []);
+
+  useEffect(() => {
+    const onLock = () => {
+      const l = !!document.pointerLockElement;
+      setLocked(l);
+      game.paused = !l;
+      if (!l) { game.keys.clear(); game.mouseL = false; }
+    };
+    const kd = (e: KeyboardEvent) => {
+      if (game.status !== "playing") return;
+      if (e.code === "KeyC" || e.code === "KeyE") {
+        setCrafting((c) => { if (c) lock(); else document.exitPointerLock(); return !c; });
+        return;
+      }
+      if (e.code === "KeyH") game.useBandage();
+      const n = Number(e.key);
+      if (n >= 1 && n <= HOTBAR.length) game.selected = n - 1;
+      game.keys.add(e.code);
+      if (e.code === "Space") e.preventDefault();
+    };
+    const ku = (e: KeyboardEvent) => game.keys.delete(e.code);
+    const mm = (e: MouseEvent) => {
+      if (!document.pointerLockElement) return;
+      game.p.yaw -= e.movementX * 0.0022;
+      game.p.pitch = Math.max(-1.5, Math.min(1.5, game.p.pitch - e.movementY * 0.0022));
+    };
+    const wheel = (e: WheelEvent) => {
+      if (!document.pointerLockElement) return;
+      game.selected = (game.selected + (e.deltaY > 0 ? 1 : -1) + HOTBAR.length) % HOTBAR.length;
+    };
+    const up = (e: MouseEvent) => { if (e.button === 0) game.mouseL = false; };
+    document.addEventListener("pointerlockchange", onLock);
+    window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
+    window.addEventListener("mousemove", mm); window.addEventListener("wheel", wheel);
+    window.addEventListener("mouseup", up);
+    return () => {
+      document.removeEventListener("pointerlockchange", onLock);
+      window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
+      window.removeEventListener("mousemove", mm); window.removeEventListener("wheel", wheel);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [game, lock]);
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (game.status !== "playing") return;
+    if (!document.pointerLockElement) { if (!crafting) lock(); return; }
+    if (e.button === 0) { game.mouseL = true; game.attackClick(); }
+    if (e.button === 2) game.place();
+  };
+
+  const startGame = () => { game.start(); setCrafting(false); lock(); };
+
+  const p = game.p;
+  const night = game.isNight;
+  const playing = game.status === "playing";
+  const miningPct = game.mining.key ? Math.min(1, game.mining.t / game.mining.need) : 0;
+
+  return (
+    <div ref={wrap} className="relative h-screen w-screen select-none overflow-hidden bg-background font-body text-foreground"
+      onMouseDown={onMouseDown} onContextMenu={(e) => e.preventDefault()}>
+      <Canvas camera={{ fov: 75, near: 0.05, far: 120 }} dpr={[1, 1.5]}>
+        <Scene game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
+      </Canvas>
+
+      {game.hurtFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-destructive/30" />}
+
+      {playing && (
+        <>
+          {/* crosshair */}
+          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <div className="h-5 w-0.5 bg-hud-ink/80 mx-auto" style={{ marginBottom: -12 }} />
+            <div className="h-0.5 w-5 bg-hud-ink/80" />
+            {miningPct > 0 && (
+              <div className="absolute left-1/2 top-6 h-1.5 w-16 -translate-x-1/2 bg-hud/80">
+                <div className="h-full bg-primary" style={{ width: `${miningPct * 100}%` }} />
+              </div>
+            )}
+          </div>
+
+          {/* top bar */}
+          <div className="pointer-events-none absolute left-4 right-4 top-4 flex items-start justify-between gap-4">
+            <div className="hud-panel min-w-56">
+              <div className="flex items-center justify-between font-display text-xs">
+                <span>{night ? `NIGHT ${game.day}` : `DAY ${game.day}`}</span>
+                <span className={night ? "text-destructive" : "text-primary"}>{night ? "Dawn in" : "Dusk in"} {fmt(game.phaseLeft)}</span>
+              </div>
+              <div className="mt-2 h-2 w-full bg-hud-track">
+                <div className="h-full bg-health transition-all" style={{ width: `${p.health}%` }} />
+              </div>
+              <div className="mt-1 flex justify-between text-xs text-hud-ink/70">
+                <span>Health {Math.ceil(p.health)}</span>
+                <span>{night ? `${game.zombies.length} hunting` : `Nights survived ${game.nightsSurvived}`}</span>
+              </div>
+            </div>
+            <div className="flex max-w-sm flex-col items-end gap-1">
+              {game.toasts.map((t, i) => (
+                <div key={i} className="hud-panel text-sm" style={{ opacity: Math.min(1, t.t) }}>{t.text}</div>
+              ))}
+            </div>
+          </div>
+
+          {/* hotbar */}
+          <div className="pointer-events-none absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+            <div className="text-xs text-hud-ink drop-shadow">
+              {itemName(HOTBAR[game.selected])} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
+              {game.tools.pick && " · ⛏"}{game.tools.sword && " · 🗡"}
+            </div>
+            <div className="flex gap-1.5 hud-panel !p-1.5">
+              {HOTBAR.map((b, i) => (
+                <div key={b} className={`relative h-12 w-12 border-2 ${i === game.selected ? "border-primary" : "border-hud-track"}`}>
+                  <div className="absolute inset-1.5" style={{ background: swatch(b) }} />
+                  <span className="absolute left-1 top-0 font-display text-[10px] text-hud-ink/70">{i + 1}</span>
+                  <span className="absolute bottom-0 right-1 font-display text-xs text-hud-ink drop-shadow">{game.count(b)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {playing && !locked && !crafting && (
+        <div className="absolute inset-0 flex items-center justify-center bg-overlay/60">
+          <div className="hud-panel max-w-sm text-center">
+            <h2 className="font-display text-2xl">Paused</h2>
+            <p className="mt-2 text-sm text-hud-ink/70">Click anywhere to resume.</p>
+          </div>
+        </div>
+      )}
+
+      {playing && crafting && (
+        <div className="absolute inset-0 flex items-center justify-center bg-overlay/60" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="hud-panel w-[min(560px,92vw)]">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl">Workbench</h2>
+              <button className="btn-ghost" onClick={() => { setCrafting(false); lock(); }}>Close (C)</button>
+            </div>
+            <div className="mt-4 grid gap-2">
+              {RECIPES.map((r) => {
+                const ok = game.canCraft(r);
+                const owned = r.tool && (r.id === "pick" ? game.tools.pick : game.tools.sword);
+                return (
+                  <div key={r.id} className="flex items-center justify-between gap-3 border border-hud-track p-2.5">
+                    <div>
+                      <div className="font-display text-sm">{r.label}</div>
+                      <div className="text-xs text-hud-ink/60">
+                        {r.cost.map(([i, n]) => `${n} ${itemName(i)} (${game.count(i)})`).join(" + ")} — {r.hint}
+                      </div>
+                    </div>
+                    <button className="btn-primary shrink-0" disabled={!ok} onClick={() => game.craft(r)}>
+                      {owned ? "Owned" : "Craft"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {game.status !== "playing" && (
+        <div className="absolute inset-0 flex items-center justify-center bg-overlay/70 p-4" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="hud-panel w-[min(520px,94vw)] !p-8 text-center">
+            {game.status === "title" ? (
+              <>
+                <p className="font-display text-xs tracking-widest text-primary">VOXEL BUNKER SURVIVAL</p>
+                <h1 className="mt-2 font-display text-5xl">Hollowdeep</h1>
+                <p className="mt-4 text-sm text-hud-ink/80">
+                  Days are for digging, chopping and crafting. Nights belong to the horde. Wall yourself in with brick and steel before the sun goes down — zombies break through weak blocks.
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="font-display text-4xl text-destructive">Overrun</h1>
+                <p className="mt-3 text-sm">Nights survived: <b>{game.nightsSurvived}</b> · Zombies felled: <b>{game.kills}</b></p>
+              </>
+            )}
+            <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-1 text-left text-xs text-hud-ink/70">
+              <span>WASD · move</span><span>Mouse · look</span>
+              <span>Hold left click · mine / hit</span><span>Right click · place block</span>
+              <span>1–6 / wheel · pick block</span><span>C · workbench</span>
+              <span>Space · jump, Shift · run</span><span>H · bandage</span>
+            </div>
+            <button className="btn-primary mt-6 w-full !py-3 text-base" onClick={startGame}>
+              {game.status === "title" ? "Start digging" : "Try again"}
+            </button>
+            {best > 0 && <p className="mt-3 text-xs text-hud-ink/60">Best: {best} nights</p>}
+            <p className="mt-2 text-[11px] text-hud-ink/50">Needs a keyboard and mouse.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

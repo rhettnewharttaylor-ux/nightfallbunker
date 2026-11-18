@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Game rules live in src/game/*.ts (no React/three imports); src/components/game only draws that state — keeps the simulation testable.

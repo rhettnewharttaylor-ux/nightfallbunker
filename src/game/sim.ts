@@ -1,0 +1,251 @@
+// Game rules and simulation. Plain TypeScript; the scene only draws this state.
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast } from "./world";
+
+export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
+const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
+const PW = 0.3, PH = 1.75, EYE = 1.6;
+
+export const BANDAGE = 100, PICKAXE = 101, SWORD = 102;
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG];
+export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber" };
+export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
+
+export type Recipe = { id: string; label: string; out: number; qty: number; cost: [number, number][]; tool?: boolean; hint: string };
+export const RECIPES: Recipe[] = [
+  { id: "planks", label: "Planks ×4", out: PLANKS, qty: 4, cost: [[LOG, 1]], hint: "Cheap walls. Zombies chew through fast." },
+  { id: "brick", label: "Brick ×1", out: BRICK, qty: 1, cost: [[STONE, 2]], hint: "Solid bunker wall." },
+  { id: "steel", label: "Steel plate ×1", out: STEEL, qty: 1, cost: [[ORE, 2], [STONE, 1]], hint: "Near-unbreakable. Use for the roof and door." },
+  { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
+  { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
+  { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
+];
+
+export type Zombie = { id: number; x: number; y: number; z: number; vy: number; hp: number; cd: number; breakT: number; ground: boolean; hurt: number; yaw: number };
+type Body = { x: number; y: number; z: number; vy: number; ground: boolean };
+
+export class Game {
+  world = new World();
+  status: "title" | "playing" | "dead" = "title";
+  paused = false;
+  p = { x: W / 2, y: 20, z: D / 2, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
+  inv: Record<number, number> = {};
+  tools = { pick: false, sword: false };
+  time = 20; day = 1; nightsSurvived = 0;
+  zombies: Zombie[] = [];
+  nextId = 1; spawnedThisNight = 0; spawnQuota = 0; spawnT = 0;
+  keys = new Set<string>();
+  mouseL = false;
+  selected = 0;
+  mining = { key: "", t: 0, need: 1 };
+  target: { x: number; y: number; z: number; n: [number, number, number] } | null = null;
+  toasts: { text: string; t: number }[] = [];
+  hurtFlash = 0;
+  kills = 0;
+
+  start(seed = Math.floor(Math.random() * 1e6)) {
+    this.world.generate(seed);
+    this.p = { x: W / 2 + 0.5, y: this.world.surface(W / 2, D / 2) + 0.01, z: D / 2 + 0.5, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
+    this.inv = { [PLANKS]: 6 };
+    this.tools = { pick: false, sword: false };
+    this.time = 0; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
+    this.zombies = []; this.spawnQuota = 0; this.spawnedThisNight = 0;
+    this.status = "playing"; this.paused = false; this.toasts = [];
+    this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
+  }
+
+  get isNight() { return this.time % CYCLE >= DAY_LEN; }
+  get phaseLeft() { const t = this.time % CYCLE; return t < DAY_LEN ? DAY_LEN - t : CYCLE - t; }
+  /** 0 = noon light, 1 = full night */
+  get darkness() {
+    const t = this.time % CYCLE;
+    if (t < DAY_LEN - 15) return t < 10 ? 1 - t / 10 : 0;
+    if (t < DAY_LEN) return (t - (DAY_LEN - 15)) / 15;
+    return CYCLE - t < 10 ? (CYCLE - t) / 10 : 1;
+  }
+  toast(text: string) { this.toasts.push({ text, t: 4 }); if (this.toasts.length > 3) this.toasts.shift(); }
+  count(i: number) { return this.inv[i] ?? 0; }
+  add(i: number, n: number) { this.inv[i] = this.count(i) + n; }
+
+  canCraft(r: Recipe) {
+    if (r.tool && (r.out === PICKAXE ? this.tools.pick : this.tools.sword)) return false;
+    return r.cost.every(([i, n]) => this.count(i) >= n);
+  }
+  craft(r: Recipe) {
+    if (!this.canCraft(r)) return false;
+    for (const [i, n] of r.cost) this.add(i, -n);
+    if (r.out === PICKAXE) this.tools.pick = true;
+    else if (r.out === SWORD) this.tools.sword = true;
+    else this.add(r.out, r.qty);
+    return true;
+  }
+  useBandage() {
+    if (this.count(BANDAGE) < 1 || this.p.health >= 100) return;
+    this.add(BANDAGE, -1); this.p.health = Math.min(100, this.p.health + 40); this.toast("Patched up +40");
+  }
+
+  eye(): [number, number, number] { return [this.p.x, this.p.y + EYE, this.p.z]; }
+  look(): [number, number, number] {
+    const { yaw, pitch } = this.p, c = Math.cos(pitch);
+    return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c];
+  }
+
+  private overlaps(x: number, y: number, z: number, hw: number, h: number) {
+    const e = 1e-4;
+    for (let ix = Math.floor(x - hw); ix <= Math.floor(x + hw - e); ix++)
+      for (let iy = Math.floor(y); iy <= Math.floor(y + h - e); iy++)
+        for (let iz = Math.floor(z - hw); iz <= Math.floor(z + hw - e); iz++)
+          if (this.world.solid(ix, iy, iz)) return true;
+    return false;
+  }
+  /** Moves a body, returns true if horizontally blocked. */
+  private move(b: Body, dx: number, dz: number, dt: number, hw: number, h: number) {
+    let blocked = false;
+    b.vy -= GRAVITY * dt;
+    const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dz), Math.abs(b.vy * dt)) / 0.2) || 1;
+    b.ground = false;
+    for (let s = 0; s < steps; s++) {
+      b.x += dx / steps; if (this.overlaps(b.x, b.y, b.z, hw, h)) { b.x -= dx / steps; blocked = true; }
+      b.z += dz / steps; if (this.overlaps(b.x, b.y, b.z, hw, h)) { b.z -= dz / steps; blocked = true; }
+      const dy = (b.vy * dt) / steps;
+      b.y += dy;
+      if (this.overlaps(b.x, b.y, b.z, hw, h)) {
+        if (dy < 0) { b.y = Math.floor(b.y) + 1; b.ground = true; } else b.y -= dy;
+        b.vy = 0;
+      }
+    }
+    return blocked;
+  }
+
+  attackClick() {
+    if (this.status !== "playing" || this.paused) return;
+    const z = this.zombieInSight();
+    if (!z) return;
+    const dmg = this.tools.sword ? 50 : 20;
+    z.hp -= dmg; z.hurt = 0.2;
+    const [lx, , lz] = this.look();
+    z.x += lx * 0.6; z.z += lz * 0.6; z.vy = 4;
+    if (z.hp <= 0) {
+      this.zombies = this.zombies.filter((q) => q !== z);
+      this.kills++;
+      if (Math.random() < 0.5) { this.add(ORE, 1); this.toast("Zombie dropped scrap ore"); }
+    }
+  }
+  zombieInSight() {
+    const o = this.eye(), d = this.look();
+    const blockDist = this.target ? Math.hypot(this.target.x + 0.5 - o[0], this.target.y + 0.5 - o[1], this.target.z + 0.5 - o[2]) : 99;
+    let best: Zombie | null = null, bd = 3.6;
+    for (const z of this.zombies) {
+      const cx = z.x - o[0], cy = z.y + 0.9 - o[1], cz = z.z - o[2];
+      const t = cx * d[0] + cy * d[1] + cz * d[2];
+      if (t < 0 || t > bd || t > blockDist + 0.5) continue;
+      const px = cx - d[0] * t, py = cy - d[1] * t, pz = cz - d[2] * t;
+      if (px * px + (py * py) / 3 + pz * pz < 0.36) { best = z; bd = t; }
+    }
+    return best;
+  }
+
+  place() {
+    if (this.status !== "playing" || this.paused || !this.target) return;
+    const item = HOTBAR[this.selected];
+    if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
+    const { x, y, z, n } = this.target;
+    const bx = x + n[0], by = y + n[1], bz = z + n[2];
+    if (!this.world.inBounds(bx, by, bz) || this.world.get(bx, by, bz) !== AIR) return;
+    const hit = (q: { x: number; y: number; z: number }) => q.x + PW > bx && q.x - PW < bx + 1 && q.z + PW > bz && q.z - PW < bz + 1 && q.y + PH > by && q.y < by + 1;
+    if (hit(this.p) || this.zombies.some(hit)) return;
+    this.world.set(bx, by, bz, item);
+    this.add(item, -1);
+  }
+
+  step(rawDt: number) {
+    const dt = Math.min(rawDt, 0.05);
+    for (const t of this.toasts) t.t -= dt;
+    this.toasts = this.toasts.filter((t) => t.t > 0);
+    if (this.status !== "playing" || this.paused) return;
+    const wasNight = this.isNight;
+    this.time += dt;
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+
+    // Phase transitions
+    if (!wasNight && this.isNight) {
+      this.spawnQuota = 3 + this.day * 2; this.spawnedThisNight = 0; this.spawnT = 0;
+      this.toast(`Night ${this.day} — ${this.spawnQuota} zombies incoming. Stay sealed.`);
+    } else if (wasNight && !this.isNight) {
+      this.nightsSurvived++; this.day++;
+      this.toast(`You survived night ${this.nightsSurvived}. Day ${this.day} begins.`);
+    }
+    if (this.isNight && this.spawnedThisNight < this.spawnQuota) {
+      this.spawnT -= dt;
+      if (this.spawnT <= 0) { this.spawnZombie(); this.spawnT = (NIGHT_LEN * 0.6) / this.spawnQuota; }
+    }
+
+    // Player
+    const p = this.p, k = this.keys;
+    const f = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
+    const r = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+    let mx = -Math.sin(p.yaw) * f + Math.cos(p.yaw) * r;
+    let mz = -Math.cos(p.yaw) * f - Math.sin(p.yaw) * r;
+    const len = Math.hypot(mx, mz) || 1;
+    const sp = SPEED * (k.has("ShiftLeft") ? 1.4 : 1);
+    mx = (mx / len) * sp * dt; mz = (mz / len) * sp * dt;
+    if (k.has("Space") && p.ground) p.vy = JUMP;
+    this.move(p, mx, mz, dt, PW, PH);
+    if (!this.isNight && p.health < 100) p.health = Math.min(100, p.health + dt * 1.5);
+
+    // Target + mining
+    const hit = raycast(this.world, this.eye(), this.look(), REACH);
+    this.target = hit ? { x: hit.x, y: hit.y, z: hit.z, n: hit.n } : null;
+    if (this.mouseL && this.target && !this.zombieInSight()) {
+      const { x, y, z } = this.target, key = `${x},${y},${z}`;
+      const b = this.world.get(x, y, z);
+      if (this.mining.key !== key) this.mining = { key, t: 0, need: BLOCKS[b].hardness * (this.tools.pick ? 0.5 : 1) };
+      this.mining.t += dt;
+      if (this.mining.t >= this.mining.need) {
+        this.world.set(x, y, z, AIR);
+        const drop = b === GRASS ? DIRT : b;
+        if (b === LEAVES) { if (Math.random() < 0.6) this.add(LEAVES, 1); if (Math.random() < 0.1) this.add(LOG, 1); }
+        else this.add(drop, 1);
+        this.mining = { key: "", t: 0, need: 1 };
+      }
+    } else this.mining = { key: "", t: 0, need: 1 };
+
+    // Zombies
+    const zs = 2 + Math.min(this.day, 6) * 0.25;
+    for (const z of this.zombies) {
+      z.cd -= dt; z.hurt = Math.max(0, z.hurt - dt);
+      if (!this.isNight) z.hp -= 12 * dt; // sunlight burns
+      const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz) || 1;
+      z.yaw = Math.atan2(dx, dz);
+      const ux = dx / dist, uz = dz / dist;
+      const close = dist < 0.9;
+      const blocked = close ? false : this.move(z, ux * zs * dt, uz * zs * dt, dt, 0.3, 1.8);
+      if (close) this.move(z, 0, 0, dt, 0.3, 1.8);
+      if (blocked && z.ground) {
+        const fx = Math.floor(z.x + ux * 0.6), fz = Math.floor(z.z + uz * 0.6), fy = Math.floor(z.y + 0.01);
+        const foot = this.world.solid(fx, fy, fz), head = this.world.solid(fx, fy + 1, fz);
+        if (foot && !head && !this.world.solid(fx, fy + 2, fz) && !this.world.solid(Math.floor(z.x), fy + 2, Math.floor(z.z))) z.vy = JUMP * 0.95;
+        else {
+          const by = head ? fy + 1 : fy;
+          const b = this.world.get(fx, by, fz);
+          if (b !== AIR) {
+            z.breakT += dt;
+            if (z.breakT >= BLOCKS[b].hp) { this.world.set(fx, by, fz, AIR); z.breakT = 0; }
+          }
+        }
+      } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
+      if (dist < 1.2 && Math.abs(p.y - z.y) < 1.6 && z.cd <= 0) {
+        p.health -= 12; z.cd = 1; this.hurtFlash = 0.35;
+      }
+    }
+    this.zombies = this.zombies.filter((z) => z.hp > 0 && z.y > -5);
+    if (p.health <= 0) { p.health = 0; this.status = "dead"; }
+  }
+
+  spawnZombie() {
+    const edge = Math.floor(Math.random() * 4), t = 1 + Math.random() * (W - 3);
+    const x = edge === 0 ? 1.5 : edge === 1 ? W - 1.5 : t, z = edge === 2 ? 1.5 : edge === 3 ? D - 1.5 : t;
+    const y = this.world.surface(Math.floor(x), Math.floor(z));
+    this.zombies.push({ id: this.nextId++, x, y, z, vy: 0, hp: 60 + this.day * 10, cd: 0, breakT: 0, ground: false, hurt: 0, yaw: 0 });
+    this.spawnedThisNight++;
+  }
+}
