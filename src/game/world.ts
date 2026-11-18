@@ -1,9 +1,9 @@
 // Voxel world: pure data, generation, meshing, raycasting. No React/three imports.
-export const W = 64, D = 64, H = 36;
-export const SEA = 5;
-export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, BRICK = 7, ORE = 8, STEEL = 9, WATER = 10, LAVA = 11, SAND = 12, DOOR = 13, SPIKES = 14, LAMP = 15, BIRCH = 16;
+export const W = 64, D = 64, H = 56;
+export const SEA = 18;
+export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, BRICK = 7, ORE = 8, STEEL = 9, WATER = 10, LAVA = 11, SAND = 12, DOOR = 13, SPIKES = 14, LAMP = 15, BIRCH = 16, LADDER = 17;
 /** Blocks you can walk through. */
-export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES]);
+export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER]);
 /** Blocks the crosshair passes through. */
 export const FLUID = new Set([WATER, LAVA]);
 
@@ -23,6 +23,7 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [DOOR]: { name: "Bunker door", color: [0.35, 0.4, 0.45], hardness: 3, hp: 30 },
   [SPIKES]: { name: "Spike trap", color: [0.3, 0.27, 0.25], hardness: 0.8, hp: 99 },
   [LAMP]: { name: "Lamp", color: [1.0, 0.88, 0.5], hardness: 0.5, hp: 4 },
+  [LADDER]: { name: "Ladder", color: [0.62, 0.44, 0.24], hardness: 0.4, hp: 3 },
   [BIRCH]: { name: "Birch log", color: [0.85, 0.83, 0.76], hardness: 1.1, hp: 3 },
 };
 
@@ -73,7 +74,7 @@ export class World {
         if (h > SEA + 14 && y >= h - 2) b = STONE; // bare peaks
         if (h <= SEA + 1 && y >= h - 3) b = SAND; // beaches
         if (b === STONE && hash(x * 7 + y, z * 13 - y, seed + 3) < 0.07) b = ORE;
-        if (b === STONE && y < 3 && hash(x, z * 3 + y, seed + 5) < 0.25) b = LAVA;
+        if (b === STONE && y < 3 && y > 0 && hash(x, z * 3 + y, seed + 5) < 0.25) b = LAVA;
         this.data[this.idx(x, y, z)] = b;
       }
       for (let y = h; y < SEA; y++) this.data[this.idx(x, y, z)] = WATER;
@@ -156,7 +157,7 @@ export function buildMesh(w: World) {
     const tint = b === LAMP || b === LAVA ? 1.15 : 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
       const nb = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES)) continue;
+      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER)) continue;
       if (f.n[1] === -1 && y === 0) continue;
       const i0 = pos.length / 3;
       let s = f.shade * tint;
@@ -185,7 +186,7 @@ export function raycast(w: World, o: [number, number, number], d: [number, numbe
   let n: [number, number, number] = [0, 0, 0];
   let t = 0;
   while (t <= max) {
-    if (!PASSABLE.has(w.get(x, y, z)) || w.get(x, y, z) === SPIKES) return { x, y, z, n, dist: t };
+    if (!PASSABLE.has(w.get(x, y, z)) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER) return { x, y, z, n, dist: t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }

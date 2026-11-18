@@ -1,12 +1,12 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA } from "./world";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER } from "./world";
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
 const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER];
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
 
@@ -18,6 +18,7 @@ export const RECIPES: Recipe[] = [
   { id: "door", label: "Bunker door", out: DOOR, qty: 1, cost: [[STEEL, 2], [PLANKS, 2]], hint: "You walk through it, zombies can't. Very tough." },
   { id: "spikes", label: "Spike trap ×2", out: SPIKES, qty: 2, cost: [[ORE, 2], [PLANKS, 1]], hint: "Place outside your walls. Shreds zombies standing on it." },
   { id: "lamp", label: "Lamp ×2", out: LAMP, qty: 2, cost: [[ORE, 1], [LEAVES, 2]], hint: "Lights up your bunker." },
+  { id: "ladder", label: "Ladder ×3", out: LADDER, qty: 3, cost: [[PLANKS, 2]], hint: "Place in a shaft. Hold Space or W to climb." },
   { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
   { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
@@ -204,6 +205,8 @@ export class Game {
     mx = (mx / len) * sp * dt; mz = (mz / len) * sp * dt;
     const swim = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.4), Math.floor(p.z)) === WATER;
     if ((k.has("Space") || this.jumpHeld) && (p.ground || swim)) p.vy = swim ? 3.2 : JUMP;
+    const onLadder = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z)) === LADDER || this.world.get(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) === LADDER;
+    if (onLadder) p.vy = (k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : k.has("KeyS") ? -3 : 0;
     this.move(p, mx, mz, dt, PW, PH);
     const feet = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
     if (feet === LAVA) { p.health -= 30 * dt; this.hurtFlash = 0.2; }

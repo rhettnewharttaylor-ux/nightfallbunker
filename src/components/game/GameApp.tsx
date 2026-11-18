@@ -218,7 +218,8 @@ export default function GameApp() {
             {game.status === "title" ? (
               <>
                 <p className="font-display text-xs tracking-widest text-primary">VOXEL BUNKER SURVIVAL</p>
-                <h1 className="mt-2 font-display text-5xl">Hollowdeep</h1>
+                <h1 className="mt-2 font-display text-5xl">Nightfall</h1>
+                <p className="font-display text-xl">Bunker Survival</p>
                 <p className="mt-4 text-sm text-hud-ink/80">
                   Days are for digging, chopping and crafting. Nights belong to the horde. Wall yourself in with brick and steel before the sun goes down — zombies break through weak blocks.
                 </p>

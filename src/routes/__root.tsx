@@ -81,10 +81,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Hollowdeep" },
+      { title: "Nightfall: Bunker Survival" },
       { name: "description", content: "Voxel bunker survival game" },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Hollowdeep" },
+      { property: "og:title", content: "Nightfall: Bunker Survival" },
       { property: "og:description", content: "Voxel bunker survival game" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

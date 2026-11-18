@@ -28,3 +28,19 @@ describe("bunker parts", () => {
     expect(g.world.solid(5, 20, 5, false)).toBe(false);
   });
 });
+
+import { World as W2, SEA as SEA2, STONE as ST, ORE as OR, LADDER as LD, PASSABLE as PS } from "@/game/world";
+import { RECIPES as RC } from "@/game/sim";
+describe("underground depth", () => {
+  it("spawn has at least 15 blocks of diggable ground below", () => {
+    const w = new W2(); w.generate(42);
+    const s = w.surface(32, 32);
+    expect(s).toBeGreaterThanOrEqual(SEA2);
+    let solid = 0; for (let y = 3; y < s; y++) if ([ST, OR, 1, 2, 12].includes(w.get(32, y, 32))) solid++;
+    expect(solid).toBeGreaterThanOrEqual(15);
+  });
+  it("ladders are craftable and walk-through", () => {
+    expect(RC.find((r) => r.out === LD)).toBeTruthy();
+    expect(PS.has(LD)).toBe(true);
+  });
+});
