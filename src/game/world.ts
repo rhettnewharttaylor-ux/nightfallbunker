@@ -31,7 +31,7 @@ export class World {
   version = 0;
   idx(x: number, y: number, z: number) { return x + z * W + y * W * D; }
   inBounds(x: number, y: number, z: number) { return x >= 0 && z >= 0 && y >= 0 && x < W && z < D && y < H; }
-  get(x: number, y: number, z: number) { return this.inBounds(x, y, z) ? this.data[this.idx(x, y, z)] : AIR; }
+  get(x: number, y: number, z: number) { return this.inBounds(x, y, z) ? (this.data[this.idx(x, y, z)] as number) : AIR; }
   set(x: number, y: number, z: number, b: number) {
     if (!this.inBounds(x, y, z)) return;
     this.data[this.idx(x, y, z)] = b; this.version++;
@@ -86,9 +86,9 @@ const FACES: { n: [number, number, number]; c: [number, number, number][]; shade
 export function buildMesh(w: World) {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], ind: number[] = [];
   for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    const b = w.data[w.idx(x, y, z)];
+    const b = w.data[w.idx(x, y, z)] as number;
     if (!b) continue;
-    const base = BLOCKS[b].color;
+    const base = BLOCKS[b]!.color;
     const tint = 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
       const nb = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
@@ -97,9 +97,9 @@ export function buildMesh(w: World) {
       const i0 = pos.length / 3;
       let s = f.shade * tint;
       let c = base;
-      if (b === GRASS && f.n[1] !== 1) c = f.n[1] === -1 ? BLOCKS[DIRT].color : [0.5, 0.45, 0.26];
+      if (b === GRASS && f.n[1] !== 1) c = f.n[1] === -1 ? BLOCKS[DIRT]!.color : [0.5, 0.45, 0.26];
       for (let k = 0; k < 4; k++) {
-        pos.push(x + f.c[k][0], y + f.c[k][1], z + f.c[k][2]);
+        const cc = f.c[k]!; pos.push(x + cc[0], y + cc[1], z + cc[2]);
         nor.push(f.n[0], f.n[1], f.n[2]);
         col.push(c[0] * s, c[1] * s, c[2] * s);
       }

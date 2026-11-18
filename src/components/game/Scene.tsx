@@ -87,8 +87,8 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
         g.rotation.y = z.yaw;
         const s = 1 + (z.hurt > 0 ? 0.08 : 0);
         g.scale.set(s, s, s);
-        g.children[2].rotation.x = -Math.PI / 2 + Math.sin(game.time * 8 + i) * 0.15;
-        g.children[3].rotation.x = -Math.PI / 2 - Math.sin(game.time * 8 + i) * 0.15;
+        g.children[2]!.rotation.x = -Math.PI / 2 + Math.sin(game.time * 8 + i) * 0.15;
+        g.children[3]!.rotation.x = -Math.PI / 2 - Math.sin(game.time * 8 + i) * 0.15;
       }
     });
     if (!ready.current && geo.index) { ready.current = true; onReady(); }

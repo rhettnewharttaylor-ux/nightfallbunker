@@ -139,7 +139,7 @@ export default function GameApp() {
           {/* hotbar */}
           <div className="pointer-events-none absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
             <div className="text-xs text-hud-ink drop-shadow">
-              {itemName(HOTBAR[game.selected])} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
+              {itemName(HOTBAR[game.selected]!)} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
               {game.tools.pick && " · ⛏"}{game.tools.sword && " · 🗡"}
             </div>
             <div className="flex gap-1.5 hud-panel !p-1.5">

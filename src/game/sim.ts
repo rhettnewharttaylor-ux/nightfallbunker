@@ -146,7 +146,7 @@ export class Game {
 
   place() {
     if (this.status !== "playing" || this.paused || !this.target) return;
-    const item = HOTBAR[this.selected];
+    const item = HOTBAR[this.selected]!;
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
     const { x, y, z, n } = this.target;
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
@@ -197,8 +197,8 @@ export class Game {
     this.target = hit ? { x: hit.x, y: hit.y, z: hit.z, n: hit.n } : null;
     if (this.mouseL && this.target && !this.zombieInSight()) {
       const { x, y, z } = this.target, key = `${x},${y},${z}`;
-      const b = this.world.get(x, y, z);
-      if (this.mining.key !== key) this.mining = { key, t: 0, need: BLOCKS[b].hardness * (this.tools.pick ? 0.5 : 1) };
+      const b = this.world.get(x, y, z)!;
+      if (this.mining.key !== key) this.mining = { key, t: 0, need: BLOCKS[b]!.hardness * (this.tools.pick ? 0.5 : 1) };
       this.mining.t += dt;
       if (this.mining.t >= this.mining.need) {
         this.world.set(x, y, z, AIR);
@@ -229,7 +229,7 @@ export class Game {
           const b = this.world.get(fx, by, fz);
           if (b !== AIR) {
             z.breakT += dt;
-            if (z.breakT >= BLOCKS[b].hp) { this.world.set(fx, by, fz, AIR); z.breakT = 0; }
+            if (z.breakT >= BLOCKS[b]!.hp) { this.world.set(fx, by, fz, AIR); z.breakT = 0; }
           }
         }
       } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
