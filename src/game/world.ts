@@ -1,5 +1,10 @@
 // Voxel world: pure data, generation, meshing, raycasting. No React/three imports.
-export const W = 64, D = 64, H = 56;
+export let W = 64, D = 64;
+export const H = 56;
+export const MAP_SIZES = { small: 64, medium: 96, large: 128 } as const;
+export type MapSize = keyof typeof MAP_SIZES;
+/** Sets the world width/depth used by the next World. */
+export function setMapSize(n: number) { W = n; D = n; }
 export const SEA = 18;
 export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, BRICK = 7, ORE = 8, STEEL = 9, WATER = 10, LAVA = 11, SAND = 12, DOOR = 13, SPIKES = 14, LAMP = 15, BIRCH = 16, LADDER = 17;
 /** Blocks you can walk through. */
@@ -41,6 +46,7 @@ function smooth(x: number, z: number, seed: number) {
 
 export class World {
   data = new Uint8Array(W * D * H);
+  w = W; d = D;
   version = 0;
   idx(x: number, y: number, z: number) { return x + z * W + y * W * D; }
   inBounds(x: number, y: number, z: number) { return x >= 0 && z >= 0 && y >= 0 && x < W && z < D && y < H; }
@@ -62,6 +68,7 @@ export class World {
     return 1;
   }
   generate(seed: number) {
+    if (this.w !== W || this.d !== D) { this.w = W; this.d = D; this.data = new Uint8Array(W * D * H); }
     this.data.fill(0);
     const cx = W / 2, cz = D / 2;
     for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
@@ -92,11 +99,13 @@ export class World {
     }
     // houses
     const houses: [number, number][] = [];
-    for (let i = 0; i < 12 && houses.length < 4; i++) {
+    const want = Math.max(3, Math.round((W * D) / 1000));
+    for (let i = 0; i < 300 && houses.length < want; i++) {
+      const relaxed = i > 150;
       const hx = 4 + Math.floor(hash(i, 9, seed + 51) * (W - 12)), hz = 4 + Math.floor(hash(9, i, seed + 53) * (D - 12));
       if (Math.hypot(hx - cx, hz - cz) < 8 || houses.some(([a, b]) => Math.abs(a - hx) < 9 && Math.abs(b - hz) < 9)) continue;
       const y0 = this.surface(hx + 2, hz + 2);
-      if (y0 <= SEA || y0 > SEA + 9) continue;
+      if (y0 <= SEA || y0 > SEA + (relaxed ? 16 : 9)) continue;
       houses.push([hx, hz]);
       this.buildHouse(hx, y0, hz);
     }

@@ -44,3 +44,24 @@ describe("underground depth", () => {
     expect(PS.has(LD)).toBe(true);
   });
 });
+
+import { describe as d2, it as i2, expect as e2 } from "vitest";
+import { Game as G2 } from "@/game/sim";
+d2("world settings", () => {
+  i2("large map is 128 wide and same seed gives same world", () => {
+    const a = new G2(); a.start("bunker", { size: "large" });
+    const b = new G2(); b.start("bunker", { size: "large" });
+    e2(a.world.w).toBe(128);
+    e2(a.world.data).toEqual(b.world.data);
+  });
+  i2("long day lasts 280s", () => {
+    const g = new G2(); g.start(3, { dayLen: 280 }); g.time = 200;
+    e2(g.isNight).toBe(false);
+  });
+  i2("every seed has houses", () => {
+    for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const g = new G2(); g.start(s);
+      e2(g.world.data.includes(15)).toBe(true);
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { Scene } from "./Scene";
 import { TouchControls } from "./TouchControls";
 import { unlockAudio } from "./audio";
-import { Game, HOTBAR, RECIPES, itemName, BANDAGE } from "@/game/sim";
+import { Game, HOTBAR, RECIPES, itemName, BANDAGE, type WorldSettings } from "@/game/sim";
 import { BLOCKS, LEAVES, ORE } from "@/game/world";
 
 const swatch = (i: number) => {
@@ -20,6 +20,8 @@ export default function GameApp() {
   const [crafting, setCrafting] = useState(false);
   const [best, setBest] = useState(0);
   const [touch, setTouch] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [settings, setSettings] = useState<WorldSettings>({ seed: "", size: "small", dayLen: 140 });
 
   useEffect(() => {
     setTouch(window.matchMedia("(pointer: coarse)").matches);
@@ -51,6 +53,12 @@ export default function GameApp() {
         if (e.code === "Enter") { e.preventDefault(); startRef.current(); }
         return;
       }
+      if (e.code === "Escape" || e.code === "KeyP") {
+        e.preventDefault();
+        setMenu((m) => { game.paused = !m; if (!m) { setCrafting(false); document.exitPointerLock(); } return !m; });
+        return;
+      }
+      if (game.paused && !e.code.startsWith("Key")) return;
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (e.code === "KeyF" && !e.repeat) { game.mouseL = true; game.attackClick(); }
       if (e.code === "KeyR" && !e.repeat) game.place();
@@ -92,16 +100,20 @@ export default function GameApp() {
   const onMouseDown = (e: React.MouseEvent) => {
     unlockAudio();
     if (game.status !== "playing" || touch) return;
-    if (crafting) return;
+    if (crafting || menu) return;
     if (!document.pointerLockElement) lock();
     if (e.button === 0) { game.mouseL = true; game.attackClick(); }
     if (e.button === 2) game.place();
   };
 
   const startGame = () => {
-    unlockAudio(); game.start(); setCrafting(false);
+    unlockAudio(); game.start(settingsRef.current.seed || undefined, settingsRef.current); setCrafting(false); setMenu(false);
     game.paused = false; if (!touch) lock();
   };
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const resume = () => { setMenu(false); game.paused = false; if (!touch) lock(); };
+  const quit = () => { setMenu(false); game.paused = false; game.status = "title"; };
   const startRef = useRef(startGame);
   startRef.current = startGame;
   const toggleCraftTouch = () => setCrafting((c) => { game.paused = !c; return !c; });
@@ -178,8 +190,30 @@ export default function GameApp() {
 
       {playing && !touch && !locked && !crafting && (
         <div className="pointer-events-none absolute left-1/2 top-20 -translate-x-1/2 hud-panel !py-1.5 text-xs">
-          Arrows look · F dig · R place · C craft
+          Arrows look · F dig · R place · C craft · Esc menu
         </div>
+      )}
+
+      {playing && menu && (
+        <div className="absolute inset-0 flex items-center justify-center bg-overlay/70" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="hud-panel w-[min(380px,92vw)] !p-6 text-center">
+            <h2 className="font-display text-2xl">Paused</h2>
+            <div className="mt-3 text-xs text-hud-ink/70">Seed {game.seed} · {game.world.w}×{game.world.d} · Day {Math.round(game.dayLen / 60 * 10) / 10} min</div>
+            <div className="mt-4 text-left text-xs text-hud-ink/80">
+              <label className="flex items-center justify-between gap-2">Day length (this run)
+                <select className="bg-hud-track px-2 py-1" value={game.dayLen} onChange={(e) => { const d = Number(e.target.value); game.dayLen = d; game.nightLen = Math.round(d * 4 / 7); setSettings((s) => ({ ...s, dayLen: d })); }}>
+                  <option value={70}>Short</option><option value={140}>Normal</option><option value={280}>Long</option>
+                </select>
+              </label>
+            </div>
+            <button className="btn-primary mt-5 w-full !py-2.5" onClick={resume}>Resume (Esc)</button>
+            <button className="btn-ghost mt-2 w-full" onClick={quit}>Quit to title</button>
+          </div>
+        </div>
+      )}
+
+      {playing && touch && !menu && (
+        <button className="touch-btn absolute right-3 top-28 !h-10 !w-16 text-xs" onClick={() => { setMenu(true); game.paused = true; }}>Menu</button>
       )}
 
       {playing && crafting && (
@@ -236,10 +270,27 @@ export default function GameApp() {
               <span>1–9 / wheel · pick block</span><span>C · workbench</span>
               <span>Q E · turn too</span><span>Mouse optional</span>
               <span>Space · jump, Shift · run</span><span>H · bandage</span>
+              <span>Esc / P · pause menu</span>
             </div>
             <button className="btn-primary mt-6 w-full !py-3 text-base" onClick={startGame}>
               {game.status === "title" ? "Start digging (Enter)" : "Try again (Enter)"}
             </button>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-left text-xs text-hud-ink/80">
+              <label className="col-span-3 sm:col-span-1">Seed
+                <input className="mt-1 w-full bg-hud-track px-2 py-1.5 text-hud-ink" placeholder="random" value={settings.seed}
+                  onChange={(e) => setSettings((s) => ({ ...s, seed: e.target.value }))} onKeyDown={(e) => e.stopPropagation()} />
+              </label>
+              <label>Map size
+                <select className="mt-1 w-full bg-hud-track px-2 py-1.5" value={settings.size} onChange={(e) => setSettings((s) => ({ ...s, size: e.target.value as WorldSettings["size"] }))}>
+                  <option value="small">Small 64</option><option value="medium">Medium 96</option><option value="large">Large 128</option>
+                </select>
+              </label>
+              <label>Day length
+                <select className="mt-1 w-full bg-hud-track px-2 py-1.5" value={settings.dayLen} onChange={(e) => setSettings((s) => ({ ...s, dayLen: Number(e.target.value) }))}>
+                  <option value={70}>Short</option><option value={140}>Normal</option><option value={280}>Long</option>
+                </select>
+              </label>
+            </div>
             {best > 0 && <p className="mt-3 text-xs text-hud-ink/60">Best: {best} nights</p>}
             <p className="mt-2 text-[11px] text-hud-ink/50">{touch ? "Drag to look, stick to move, buttons to mine and build." : "Keyboard only works fine — the mouse is optional."}</p>
           </div>

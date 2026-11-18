@@ -62,7 +62,7 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
     camera.rotation.set(game.p.pitch, game.p.yaw, 0);
 
     const dk = game.darkness;
-    const t = (game.time % 220) / 140;
+    const t = (game.time % game.cycle) / game.dayLen;
     if (dk > 0 && dk < 1) sky.copy(DAY_SKY).lerp(DUSK, Math.sin(dk * Math.PI)).lerp(NIGHT_SKY, dk);
     else sky.copy(dk >= 1 ? NIGHT_SKY : DAY_SKY);
     scene.background = sky;

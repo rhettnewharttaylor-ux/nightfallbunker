@@ -1,5 +1,6 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER } from "./world";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, setMapSize, MAP_SIZES, type MapSize } from "./world";
+export type WorldSettings = { seed: string; size: MapSize; dayLen: number };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
 const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
@@ -31,6 +32,8 @@ export class Game {
   world = new World();
   status: "title" | "playing" | "dead" = "title";
   paused = false;
+  dayLen = DAY_LEN; nightLen = NIGHT_LEN;
+  get cycle() { return this.dayLen + this.nightLen; }
   p = { x: W / 2, y: 20, z: D / 2, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
   inv: Record<number, number> = {};
   tools = { pick: false, sword: false };
@@ -45,14 +48,19 @@ export class Game {
   toasts: { text: string; t: number }[] = [];
   hurtFlash = 0;
   kills = 0;
+  seed = 0;
   /** Sound/feedback events drained by the view each frame. */
   events: string[] = [];
   /** Touch movement input, -1..1 */
   stick = { x: 0, y: 0 };
   jumpHeld = false;
 
-  start(seed = Math.floor(Math.random() * 1e6)) {
-    this.world.generate(seed);
+  start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number } = {}) {
+    setMapSize(MAP_SIZES[opts.size ?? "small"]);
+    this.dayLen = opts.dayLen ?? DAY_LEN; this.nightLen = Math.round(this.dayLen * (NIGHT_LEN / DAY_LEN));
+    const n = typeof seed === "number" ? seed : /^\d+$/.test(seed.trim()) ? Number(seed) : [...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) >>> 0;
+    this.seed = n;
+    this.world.generate(n);
     this.p = { x: W / 2 + 0.5, y: this.world.surface(W / 2, D / 2) + 0.01, z: D / 2 + 0.5, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
     this.inv = { [PLANKS]: 6 };
     this.tools = { pick: false, sword: false };
@@ -62,14 +70,14 @@ export class Game {
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
   }
 
-  get isNight() { return this.time % CYCLE >= DAY_LEN; }
-  get phaseLeft() { const t = this.time % CYCLE; return t < DAY_LEN ? DAY_LEN - t : CYCLE - t; }
+  get isNight() { return this.time % this.cycle >= this.dayLen; }
+  get phaseLeft() { const t = this.time % this.cycle; return t < this.dayLen ? this.dayLen - t : this.cycle - t; }
   /** 0 = noon light, 1 = full night */
   get darkness() {
-    const t = this.time % CYCLE;
-    if (t < DAY_LEN - 15) return t < 10 ? 1 - t / 10 : 0;
-    if (t < DAY_LEN) return (t - (DAY_LEN - 15)) / 15;
-    return CYCLE - t < 10 ? (CYCLE - t) / 10 : 1;
+    const t = this.time % this.cycle;
+    if (t < this.dayLen - 15) return t < 10 ? 1 - t / 10 : 0;
+    if (t < this.dayLen) return (t - (this.dayLen - 15)) / 15;
+    return this.cycle - t < 10 ? (this.cycle - t) / 10 : 1;
   }
   toast(text: string) { this.toasts.push({ text, t: 4 }); if (this.toasts.length > 3) this.toasts.shift(); }
   count(i: number) { return this.inv[i] ?? 0; }
@@ -187,7 +195,7 @@ export class Game {
     }
     if (this.isNight && this.spawnedThisNight < this.spawnQuota) {
       this.spawnT -= dt;
-      if (this.spawnT <= 0) { this.spawnZombie(); this.spawnT = (NIGHT_LEN * 0.6) / this.spawnQuota; }
+      if (this.spawnT <= 0) { this.spawnZombie(); this.spawnT = (this.nightLen * 0.6) / this.spawnQuota; }
     }
 
     // Player
