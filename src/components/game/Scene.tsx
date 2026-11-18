@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { buildMesh } from "@/game/world";
 import type { Game } from "@/game/sim";
+import { playEvent } from "./audio";
 
 function makeTexture() {
   const c = document.createElement("canvas");
@@ -44,6 +45,7 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
 
   useFrame((_, delta) => {
     game.step(delta);
+    if (game.events.length) { for (const e of game.events) playEvent(e); game.events.length = 0; }
     const w = game.world;
     if (w.version !== version.current) {
       version.current = w.version;

@@ -1,12 +1,12 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast } from "./world";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA } from "./world";
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
 const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP];
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
 
@@ -15,6 +15,9 @@ export const RECIPES: Recipe[] = [
   { id: "planks", label: "Planks ×4", out: PLANKS, qty: 4, cost: [[LOG, 1]], hint: "Cheap walls. Zombies chew through fast." },
   { id: "brick", label: "Brick ×1", out: BRICK, qty: 1, cost: [[STONE, 2]], hint: "Solid bunker wall." },
   { id: "steel", label: "Steel plate ×1", out: STEEL, qty: 1, cost: [[ORE, 2], [STONE, 1]], hint: "Near-unbreakable. Use for the roof and door." },
+  { id: "door", label: "Bunker door", out: DOOR, qty: 1, cost: [[STEEL, 2], [PLANKS, 2]], hint: "You walk through it, zombies can't. Very tough." },
+  { id: "spikes", label: "Spike trap ×2", out: SPIKES, qty: 2, cost: [[ORE, 2], [PLANKS, 1]], hint: "Place outside your walls. Shreds zombies standing on it." },
+  { id: "lamp", label: "Lamp ×2", out: LAMP, qty: 2, cost: [[ORE, 1], [LEAVES, 2]], hint: "Lights up your bunker." },
   { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
   { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
@@ -41,13 +44,18 @@ export class Game {
   toasts: { text: string; t: number }[] = [];
   hurtFlash = 0;
   kills = 0;
+  /** Sound/feedback events drained by the view each frame. */
+  events: string[] = [];
+  /** Touch movement input, -1..1 */
+  stick = { x: 0, y: 0 };
+  jumpHeld = false;
 
   start(seed = Math.floor(Math.random() * 1e6)) {
     this.world.generate(seed);
     this.p = { x: W / 2 + 0.5, y: this.world.surface(W / 2, D / 2) + 0.01, z: D / 2 + 0.5, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
     this.inv = { [PLANKS]: 6 };
     this.tools = { pick: false, sword: false };
-    this.time = 0; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
+    this.time = 12; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
     this.zombies = []; this.spawnQuota = 0; this.spawnedThisNight = 0;
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
@@ -89,26 +97,28 @@ export class Game {
     return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c];
   }
 
-  private overlaps(x: number, y: number, z: number, hw: number, h: number) {
+  private overlaps(x: number, y: number, z: number, hw: number, h: number, zombie = false) {
     const e = 1e-4;
     for (let ix = Math.floor(x - hw); ix <= Math.floor(x + hw - e); ix++)
       for (let iy = Math.floor(y); iy <= Math.floor(y + h - e); iy++)
         for (let iz = Math.floor(z - hw); iz <= Math.floor(z + hw - e); iz++)
-          if (this.world.solid(ix, iy, iz)) return true;
+          if (this.world.solid(ix, iy, iz, zombie)) return true;
     return false;
   }
   /** Moves a body, returns true if horizontally blocked. */
-  private move(b: Body, dx: number, dz: number, dt: number, hw: number, h: number) {
+  private move(b: Body, dx: number, dz: number, dt: number, hw: number, h: number, zombie = false) {
     let blocked = false;
-    b.vy -= GRAVITY * dt;
+    const inWater = this.world.get(Math.floor(b.x), Math.floor(b.y + 0.4), Math.floor(b.z)) === WATER;
+    b.vy -= GRAVITY * dt * (inWater ? 0.3 : 1);
+    if (inWater) { b.vy = Math.max(b.vy, -2.5); dx *= 0.6; dz *= 0.6; }
     const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dz), Math.abs(b.vy * dt)) / 0.2) || 1;
     b.ground = false;
     for (let s = 0; s < steps; s++) {
-      b.x += dx / steps; if (this.overlaps(b.x, b.y, b.z, hw, h)) { b.x -= dx / steps; blocked = true; }
-      b.z += dz / steps; if (this.overlaps(b.x, b.y, b.z, hw, h)) { b.z -= dz / steps; blocked = true; }
+      b.x += dx / steps; if (this.overlaps(b.x, b.y, b.z, hw, h, zombie)) { b.x -= dx / steps; blocked = true; }
+      b.z += dz / steps; if (this.overlaps(b.x, b.y, b.z, hw, h, zombie)) { b.z -= dz / steps; blocked = true; }
       const dy = (b.vy * dt) / steps;
       b.y += dy;
-      if (this.overlaps(b.x, b.y, b.z, hw, h)) {
+      if (this.overlaps(b.x, b.y, b.z, hw, h, zombie)) {
         if (dy < 0) { b.y = Math.floor(b.y) + 1; b.ground = true; } else b.y -= dy;
         b.vy = 0;
       }
@@ -121,7 +131,7 @@ export class Game {
     const z = this.zombieInSight();
     if (!z) return;
     const dmg = this.tools.sword ? 50 : 20;
-    z.hp -= dmg; z.hurt = 0.2;
+    z.hp -= dmg; z.hurt = 0.2; this.events.push("hit");
     const [lx, , lz] = this.look();
     z.x += lx * 0.6; z.z += lz * 0.6; z.vy = 4;
     if (z.hp <= 0) {
@@ -150,10 +160,10 @@ export class Game {
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
     const { x, y, z, n } = this.target;
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
-    if (!this.world.inBounds(bx, by, bz) || this.world.get(bx, by, bz) !== AIR) return;
+    if (!this.world.inBounds(bx, by, bz) || ![AIR, WATER].includes(this.world.get(bx, by, bz))) return;
     const hit = (q: { x: number; y: number; z: number }) => q.x + PW > bx && q.x - PW < bx + 1 && q.z + PW > bz && q.z - PW < bz + 1 && q.y + PH > by && q.y < by + 1;
     if (hit(this.p) || this.zombies.some(hit)) return;
-    this.world.set(bx, by, bz, item);
+    this.world.set(bx, by, bz, item); this.events.push("place");
     this.add(item, -1);
   }
 
@@ -169,9 +179,9 @@ export class Game {
     // Phase transitions
     if (!wasNight && this.isNight) {
       this.spawnQuota = 3 + this.day * 2; this.spawnedThisNight = 0; this.spawnT = 0;
-      this.toast(`Night ${this.day} — ${this.spawnQuota} zombies incoming. Stay sealed.`);
+      this.events.push("night"); this.toast(`Night ${this.day} — ${this.spawnQuota} zombies incoming. Stay sealed.`);
     } else if (wasNight && !this.isNight) {
-      this.nightsSurvived++; this.day++;
+      this.events.push("dawn"); this.nightsSurvived++; this.day++;
       this.toast(`You survived night ${this.nightsSurvived}. Day ${this.day} begins.`);
     }
     if (this.isNight && this.spawnedThisNight < this.spawnQuota) {
@@ -181,15 +191,22 @@ export class Game {
 
     // Player
     const p = this.p, k = this.keys;
-    const f = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
-    const r = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+    const turn = (k.has("ArrowLeft") || k.has("KeyQ") ? 1 : 0) - (k.has("ArrowRight") || k.has("KeyE") ? 1 : 0);
+    p.yaw += turn * 2.4 * dt;
+    const tilt = (k.has("ArrowUp") ? 1 : 0) - (k.has("ArrowDown") ? 1 : 0);
+    p.pitch = Math.max(-1.5, Math.min(1.5, p.pitch + tilt * 1.6 * dt));
+    const f = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0) + this.stick.y;
+    const r = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0) + this.stick.x;
     let mx = -Math.sin(p.yaw) * f + Math.cos(p.yaw) * r;
     let mz = -Math.cos(p.yaw) * f - Math.sin(p.yaw) * r;
-    const len = Math.hypot(mx, mz) || 1;
+    const len = Math.max(1, Math.hypot(mx, mz));
     const sp = SPEED * (k.has("ShiftLeft") ? 1.4 : 1);
     mx = (mx / len) * sp * dt; mz = (mz / len) * sp * dt;
-    if (k.has("Space") && p.ground) p.vy = JUMP;
+    const swim = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.4), Math.floor(p.z)) === WATER;
+    if ((k.has("Space") || this.jumpHeld) && (p.ground || swim)) p.vy = swim ? 3.2 : JUMP;
     this.move(p, mx, mz, dt, PW, PH);
+    const feet = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
+    if (feet === LAVA) { p.health -= 30 * dt; this.hurtFlash = 0.2; }
     if (!this.isNight && p.health < 100) p.health = Math.min(100, p.health + dt * 1.5);
 
     // Target + mining
@@ -201,8 +218,8 @@ export class Game {
       if (this.mining.key !== key) this.mining = { key, t: 0, need: BLOCKS[b]!.hardness * (this.tools.pick ? 0.5 : 1) };
       this.mining.t += dt;
       if (this.mining.t >= this.mining.need) {
-        this.world.set(x, y, z, AIR);
-        const drop = b === GRASS ? DIRT : b;
+        this.world.set(x, y, z, AIR); this.events.push("break");
+        const drop = b === GRASS ? DIRT : b === BIRCH ? LOG : b;
         if (b === LEAVES) { if (Math.random() < 0.6) this.add(LEAVES, 1); if (Math.random() < 0.1) this.add(LOG, 1); }
         else this.add(drop, 1);
         this.mining = { key: "", t: 0, need: 1 };
@@ -218,23 +235,26 @@ export class Game {
       z.yaw = Math.atan2(dx, dz);
       const ux = dx / dist, uz = dz / dist;
       const close = dist < 0.9;
-      const blocked = close ? false : this.move(z, ux * zs * dt, uz * zs * dt, dt, 0.3, 1.8);
-      if (close) this.move(z, 0, 0, dt, 0.3, 1.8);
+      const blocked = close ? false : this.move(z, ux * zs * dt, uz * zs * dt, dt, 0.3, 1.8, true);
+      if (close) this.move(z, 0, 0, dt, 0.3, 1.8, true);
+      const zf = this.world.get(Math.floor(z.x), Math.floor(z.y + 0.1), Math.floor(z.z));
+      if (zf === SPIKES) { z.hp -= 30 * dt; z.hurt = 0.1; }
+      if (zf === LAVA) z.hp -= 60 * dt;
       if (blocked && z.ground) {
         const fx = Math.floor(z.x + ux * 0.6), fz = Math.floor(z.z + uz * 0.6), fy = Math.floor(z.y + 0.01);
-        const foot = this.world.solid(fx, fy, fz), head = this.world.solid(fx, fy + 1, fz);
-        if (foot && !head && !this.world.solid(fx, fy + 2, fz) && !this.world.solid(Math.floor(z.x), fy + 2, Math.floor(z.z))) z.vy = JUMP * 0.95;
+        const foot = this.world.solid(fx, fy, fz, true), head = this.world.solid(fx, fy + 1, fz, true);
+        if (foot && !head && !this.world.solid(fx, fy + 2, fz, true) && !this.world.solid(Math.floor(z.x), fy + 2, Math.floor(z.z), true)) z.vy = JUMP * 0.95;
         else {
           const by = head ? fy + 1 : fy;
           const b = this.world.get(fx, by, fz);
-          if (b !== AIR) {
+          if (b !== AIR && b !== WATER && b !== LAVA && b !== SPIKES) {
             z.breakT += dt;
-            if (z.breakT >= BLOCKS[b]!.hp) { this.world.set(fx, by, fz, AIR); z.breakT = 0; }
+            if (z.breakT >= BLOCKS[b]!.hp) { this.world.set(fx, by, fz, AIR); z.breakT = 0; this.events.push("crash"); }
           }
         }
       } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
       if (dist < 1.2 && Math.abs(p.y - z.y) < 1.6 && z.cd <= 0) {
-        p.health -= 12; z.cd = 1; this.hurtFlash = 0.35;
+        p.health -= 12; z.cd = 1; this.events.push("hurt"); this.hurtFlash = 0.35;
       }
     }
     this.zombies = this.zombies.filter((z) => z.hp > 0 && z.y > -5);
@@ -244,8 +264,8 @@ export class Game {
   spawnZombie() {
     const edge = Math.floor(Math.random() * 4), t = 1 + Math.random() * (W - 3);
     const x = edge === 0 ? 1.5 : edge === 1 ? W - 1.5 : t, z = edge === 2 ? 1.5 : edge === 3 ? D - 1.5 : t;
-    const y = this.world.surface(Math.floor(x), Math.floor(z));
+    const y = Math.max(SEA, this.world.surface(Math.floor(x), Math.floor(z)));
     this.zombies.push({ id: this.nextId++, x, y, z, vy: 0, hp: 60 + this.day * 10, cd: 0, breakT: 0, ground: false, hurt: 0, yaw: 0 });
-    this.spawnedThisNight++;
+    this.spawnedThisNight++; this.events.push("groan");
   }
 }

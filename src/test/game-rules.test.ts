@@ -19,3 +19,12 @@ describe("game rules", () => {
     expect(g.spawnQuota).toBe(5); expect(g.spawnedThisNight).toBe(5);
   });
 });
+
+describe("bunker parts", () => {
+  it("bunker door blocks zombies but not the player", async () => {
+    const { DOOR } = await import("@/game/world");
+    const g = new Game(); g.start(1); g.world.set(5, 20, 5, DOOR);
+    expect(g.world.solid(5, 20, 5, true)).toBe(true);
+    expect(g.world.solid(5, 20, 5, false)).toBe(false);
+  });
+});

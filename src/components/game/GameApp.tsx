@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Scene } from "./Scene";
+import { TouchControls } from "./TouchControls";
+import { unlockAudio } from "./audio";
 import { Game, HOTBAR, RECIPES, itemName, BANDAGE } from "@/game/sim";
 import { BLOCKS, LEAVES, ORE } from "@/game/world";
 
@@ -17,8 +19,10 @@ export default function GameApp() {
   const [locked, setLocked] = useState(false);
   const [crafting, setCrafting] = useState(false);
   const [best, setBest] = useState(0);
+  const [touch, setTouch] = useState(false);
 
   useEffect(() => {
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
     setBest(Number(localStorage.getItem("hollowdeep-best") || 0));
     const id = setInterval(() => setTick((t) => t + 1), 120);
     return () => clearInterval(id);
@@ -40,13 +44,19 @@ export default function GameApp() {
     const onLock = () => {
       const l = !!document.pointerLockElement;
       setLocked(l);
-      game.paused = !l;
-      if (!l) { game.keys.clear(); game.mouseL = false; }
+      if (!l) game.mouseL = false;
     };
     const kd = (e: KeyboardEvent) => {
-      if (game.status !== "playing") return;
-      if (e.code === "KeyC" || e.code === "KeyE") {
-        setCrafting((c) => { if (c) lock(); else document.exitPointerLock(); return !c; });
+      if (game.status !== "playing") {
+        if (e.code === "Enter") { e.preventDefault(); startRef.current(); }
+        return;
+      }
+      if (e.code.startsWith("Arrow")) e.preventDefault();
+      if (e.code === "KeyF" && !e.repeat) { game.mouseL = true; game.attackClick(); }
+      if (e.code === "KeyR" && !e.repeat) game.place();
+      if (e.code === "KeyC" || e.code === "Tab") {
+        e.preventDefault();
+        setCrafting((c) => { game.paused = !c; if (c) lock(); else document.exitPointerLock(); return !c; });
         return;
       }
       if (e.code === "KeyH") game.useBandage();
@@ -55,9 +65,10 @@ export default function GameApp() {
       game.keys.add(e.code);
       if (e.code === "Space") e.preventDefault();
     };
-    const ku = (e: KeyboardEvent) => game.keys.delete(e.code);
+    const ku = (e: KeyboardEvent) => { game.keys.delete(e.code); if (e.code === "KeyF") game.mouseL = false; };
     const mm = (e: MouseEvent) => {
-      if (!document.pointerLockElement) return;
+      // Without mouse capture (e.g. inside the editor preview), drag with any button to look.
+      if (!document.pointerLockElement && !(e.buttons && game.status === "playing" && !game.paused)) return;
       game.p.yaw -= e.movementX * 0.0022;
       game.p.pitch = Math.max(-1.5, Math.min(1.5, game.p.pitch - e.movementY * 0.0022));
     };
@@ -79,13 +90,21 @@ export default function GameApp() {
   }, [game, lock]);
 
   const onMouseDown = (e: React.MouseEvent) => {
-    if (game.status !== "playing") return;
-    if (!document.pointerLockElement) { if (!crafting) lock(); return; }
+    unlockAudio();
+    if (game.status !== "playing" || touch) return;
+    if (crafting) return;
+    if (!document.pointerLockElement) lock();
     if (e.button === 0) { game.mouseL = true; game.attackClick(); }
     if (e.button === 2) game.place();
   };
 
-  const startGame = () => { game.start(); setCrafting(false); lock(); };
+  const startGame = () => {
+    unlockAudio(); game.start(); setCrafting(false);
+    game.paused = false; if (!touch) lock();
+  };
+  const startRef = useRef(startGame);
+  startRef.current = startGame;
+  const toggleCraftTouch = () => setCrafting((c) => { game.paused = !c; return !c; });
 
   const p = game.p;
   const night = game.isNight;
@@ -155,12 +174,11 @@ export default function GameApp() {
         </>
       )}
 
-      {playing && !locked && !crafting && (
-        <div className="absolute inset-0 flex items-center justify-center bg-overlay/60">
-          <div className="hud-panel max-w-sm text-center">
-            <h2 className="font-display text-2xl">Paused</h2>
-            <p className="mt-2 text-sm text-hud-ink/70">Click anywhere to resume.</p>
-          </div>
+      {playing && touch && !crafting && <TouchControls game={game} onCraft={toggleCraftTouch} />}
+
+      {playing && !touch && !locked && !crafting && (
+        <div className="pointer-events-none absolute left-1/2 top-20 -translate-x-1/2 hud-panel !py-1.5 text-xs">
+          Arrows look · F dig · R place · C craft
         </div>
       )}
 
@@ -169,7 +187,7 @@ export default function GameApp() {
           <div className="hud-panel w-[min(560px,92vw)]">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xl">Workbench</h2>
-              <button className="btn-ghost" onClick={() => { setCrafting(false); lock(); }}>Close (C)</button>
+              <button className="btn-ghost" onClick={() => { setCrafting(false); game.paused = false; if (!touch) lock(); }}>{touch ? "Close" : "Close (C)"}</button>
             </div>
             <div className="mt-4 grid gap-2">
               {RECIPES.map((r) => {
@@ -212,16 +230,17 @@ export default function GameApp() {
               </>
             )}
             <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-1 text-left text-xs text-hud-ink/70">
-              <span>WASD · move</span><span>Mouse · look</span>
-              <span>Hold left click · mine / hit</span><span>Right click · place block</span>
-              <span>1–6 / wheel · pick block</span><span>C · workbench</span>
+              <span>WASD · move</span><span>Arrow keys · look around</span>
+              <span>Hold F · dig / hit</span><span>R · place block</span>
+              <span>1–9 / wheel · pick block</span><span>C · workbench</span>
+              <span>Q E · turn too</span><span>Mouse optional</span>
               <span>Space · jump, Shift · run</span><span>H · bandage</span>
             </div>
             <button className="btn-primary mt-6 w-full !py-3 text-base" onClick={startGame}>
-              {game.status === "title" ? "Start digging" : "Try again"}
+              {game.status === "title" ? "Start digging (Enter)" : "Try again (Enter)"}
             </button>
             {best > 0 && <p className="mt-3 text-xs text-hud-ink/60">Best: {best} nights</p>}
-            <p className="mt-2 text-[11px] text-hud-ink/50">Needs a keyboard and mouse.</p>
+            <p className="mt-2 text-[11px] text-hud-ink/50">{touch ? "Drag to look, stick to move, buttons to mine and build." : "Keyboard only works fine — the mouse is optional."}</p>
           </div>
         </div>
       )}
