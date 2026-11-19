@@ -70,6 +70,7 @@ export default function GameApp() {
       if (e.code === "KeyH") game.useBandage();
       const n = Number(e.key);
       if (n >= 1 && n <= HOTBAR.length) game.selected = n - 1;
+      if (e.code === "Digit0") game.selected = 9;
       game.keys.add(e.code);
       if (e.code === "Space") e.preventDefault();
     };
@@ -267,7 +268,7 @@ export default function GameApp() {
             <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-1 text-left text-xs text-hud-ink/70">
               <span>WASD · move</span><span>Arrow keys · look around</span>
               <span>Hold F · dig / hit</span><span>R · place block</span>
-              <span>1–9 / wheel · pick block</span><span>C · workbench</span>
+              <span>1–9, 0 / wheel · pick block</span><span>C · workbench</span>
               <span>Q E · turn too</span><span>Mouse optional</span>
               <span>Space · jump, Shift · run</span><span>H · bandage</span>
               <span>Esc / P · pause menu</span>

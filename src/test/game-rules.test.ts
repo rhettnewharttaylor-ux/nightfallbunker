@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Game, RECIPES, DAY_LEN } from "@/game/sim";
-import { LOG, PLANKS, STONE, BRICK } from "@/game/world";
+import { LOG, PLANKS, STONE, BRICK, AIR, LADDER, DOOR, WATER, LAVA, SPIKES } from "@/game/world";
 
 describe("game rules", () => {
   it("1 log crafts 4 planks", () => {
@@ -17,6 +17,81 @@ describe("game rules", () => {
     const g = new Game(); g.start(1); g.time = DAY_LEN - 0.01;
     for (let i = 0; i < 1500; i++) { g.step(0.05); g.p.health = 100; }
     expect(g.spawnQuota).toBe(5); expect(g.spawnedThisNight).toBe(5);
+  });
+});
+
+describe("underground bunker access", () => {
+  function room() {
+    const g = new Game(); g.start(42); g.world.data.fill(AIR);
+    for (let x = 30; x <= 34; x++) for (let z = 28; z <= 34; z++) g.world.set(x, 10, z, STONE);
+    g.p = { ...g.p, x: 32.5, y: 11, z: 32.5, pitch: 0 };
+    return g;
+  }
+  function advance(g: Game, seconds: number) { for (let i = 0; i < seconds * 20; i++) g.step(0.05); }
+
+  it("wall mining clears a two-block-tall entrance and lets the player walk inside", () => {
+    const g = room();
+    for (let y = 11; y <= 14; y++) g.world.set(32, y, 31, STONE);
+    g.mouseL = true; advance(g, 3.3); g.mouseL = false;
+    expect(g.world.get(32, 11, 31)).toBe(AIR);
+    expect(g.world.get(32, 12, 31)).toBe(AIR);
+    expect(g.world.get(32, 13, 31)).toBe(STONE);
+    expect(g.count(STONE)).toBe(2);
+    g.keys.add("KeyW"); advance(g, 0.4);
+    expect(g.p.z).toBeLessThan(31);
+    expect(g.p.y).toBe(11);
+  });
+
+  it("mining both wall blocks charges their full hardness", () => {
+    const g = room(); g.world.set(32, 11, 31, STONE); g.world.set(32, 12, 31, STONE);
+    g.mouseL = true; advance(g, 1.7);
+    expect(g.world.get(32, 11, 31)).toBe(STONE);
+    expect(g.world.get(32, 12, 31)).toBe(STONE);
+    expect(g.count(STONE)).toBe(0);
+  });
+
+  it("a one-block-wide shaft lets the player dig and fall underground", () => {
+    const g = new Game(); g.start(42); const surface = g.p.y;
+    g.p.pitch = -1.5; g.mouseL = true; advance(g, 7); g.mouseL = false;
+    expect(g.p.y).toBeLessThan(surface - 4);
+    expect(g.p.x).toBe(32.5); expect(g.p.z).toBe(32.5);
+  });
+
+  it("ladders hold the player still and allow climbing out of a shaft", () => {
+    const g = room();
+    for (let y = 11; y < 16; y++) g.world.set(32, y, 32, LADDER);
+    advance(g, 1); expect(g.p.y).toBeCloseTo(11);
+    g.keys.add("Space"); advance(g, 1);
+    expect(g.p.y).toBeCloseTo(14.5);
+    g.keys.clear(); advance(g, 0.5); expect(g.p.y).toBeCloseTo(14.5);
+  });
+
+  it("a placed bunker door consumes inventory and is passable to the player only", () => {
+    const g = room(); g.inv = { [DOOR]: 1 }; g.selected = 6;
+    g.target = { x: 32, y: 10, z: 31, n: [0, 1, 0] }; g.place();
+    expect(g.world.get(32, 11, 31)).toBe(DOOR); expect(g.count(DOOR)).toBe(0);
+    expect(g.world.solid(32, 11, 31, true)).toBe(true);
+    g.keys.add("KeyW"); advance(g, 0.4); expect(g.p.z).toBeLessThan(31);
+  });
+
+  it("placing a block inside the player is rejected without consuming inventory", () => {
+    const g = room(); g.inv = { [PLANKS]: 1 }; g.selected = 1;
+    g.target = { x: 32, y: 10, z: 32, n: [0, 1, 0] }; g.place();
+    expect(g.world.get(32, 11, 32)).toBe(AIR); expect(g.count(PLANKS)).toBe(1);
+  });
+
+  it("the player can swim upward in water", () => {
+    const g = room(); for (let y = 11; y < 16; y++) g.world.set(32, y, 32, WATER);
+    g.keys.add("Space"); advance(g, 0.5); expect(g.p.y).toBeGreaterThan(12);
+    expect(g.p.health).toBe(100);
+  });
+
+  it("lava damages the player while spike traps damage zombies", () => {
+    const g = room(); g.time = g.dayLen + 1; g.world.set(32, 11, 32, LAVA);
+    advance(g, 1); expect(g.p.health).toBeCloseTo(70);
+    g.world.set(30, 11, 30, SPIKES);
+    g.zombies = [{ id: 1, x: 30.5, y: 11, z: 30.5, vy: 0, hp: 100, cd: 0, breakT: 0, ground: true, hurt: 0, yaw: 0 }];
+    g.step(0.05); expect(g.zombies[0]?.hp).toBeCloseTo(98.5);
   });
 });
 

@@ -165,7 +165,8 @@ export class Game {
 
   place() {
     if (this.status !== "playing" || this.paused || !this.target) return;
-    const item = HOTBAR[this.selected]!;
+    const item = HOTBAR[this.selected];
+    if (item === undefined) return;
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
     const { x, y, z, n } = this.target;
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
@@ -174,6 +175,20 @@ export class Game {
     if (hit(this.p) || this.zombies.some(hit)) return;
     this.world.set(bx, by, bz, item); this.events.push("place");
     this.add(item, -1);
+  }
+
+  /** A wall opening at body height must clear both feet and head to be walkable. */
+  private miningBlocks() {
+    if (!this.target) return [];
+    const { x, y, z, n } = this.target;
+    const blocks = [{ x, y, z }];
+    const feet = Math.floor(this.p.y + 0.01);
+    if (n[1] === 0 && (y === feet || y === feet + 1)) {
+      const otherY = y === feet ? feet + 1 : feet;
+      const other = this.world.get(x, otherY, z);
+      if (other !== AIR && other !== WATER && other !== LAVA) blocks.push({ x, y: otherY, z });
+    }
+    return blocks;
   }
 
   step(rawDt: number) {
@@ -214,7 +229,8 @@ export class Game {
     const swim = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.4), Math.floor(p.z)) === WATER;
     if ((k.has("Space") || this.jumpHeld) && (p.ground || swim)) p.vy = swim ? 3.2 : JUMP;
     const onLadder = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z)) === LADDER || this.world.get(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) === LADDER;
-    if (onLadder) p.vy = (k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : k.has("KeyS") ? -3 : 0;
+    // move() applies gravity: compensate while attached to a ladder so idle means idle.
+    if (onLadder) p.vy = ((k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : k.has("KeyS") ? -3 : 0) + GRAVITY * dt * (swim ? 0.3 : 1);
     this.move(p, mx, mz, dt, PW, PH);
     const feet = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
     if (feet === LAVA) { p.health -= 30 * dt; this.hurtFlash = 0.2; }
@@ -224,15 +240,20 @@ export class Game {
     const hit = raycast(this.world, this.eye(), this.look(), REACH);
     this.target = hit ? { x: hit.x, y: hit.y, z: hit.z, n: hit.n } : null;
     if (this.mouseL && this.target && !this.zombieInSight()) {
-      const { x, y, z } = this.target, key = `${x},${y},${z}`;
-      const b = this.world.get(x, y, z)!;
-      if (this.mining.key !== key) this.mining = { key, t: 0, need: BLOCKS[b]!.hardness * (this.tools.pick ? 0.5 : 1) };
+      const blocks = this.miningBlocks();
+      const key = blocks.map(({ x, y, z }) => `${x},${y},${z}`).join(";");
+      const need = blocks.reduce((sum, { x, y, z }) => sum + (BLOCKS[this.world.get(x, y, z)]?.hardness ?? 0), 0) * (this.tools.pick ? 0.5 : 1);
+      if (this.mining.key !== key) this.mining = { key, t: 0, need };
       this.mining.t += dt;
       if (this.mining.t >= this.mining.need) {
-        this.world.set(x, y, z, AIR); this.events.push("break");
-        const drop = b === GRASS ? DIRT : b === BIRCH ? LOG : b;
-        if (b === LEAVES) { if (Math.random() < 0.6) this.add(LEAVES, 1); if (Math.random() < 0.1) this.add(LOG, 1); }
-        else this.add(drop, 1);
+        for (const { x, y, z } of blocks) {
+          const b = this.world.get(x, y, z);
+          this.world.set(x, y, z, AIR);
+          const drop = b === GRASS ? DIRT : b === BIRCH ? LOG : b;
+          if (b === LEAVES) { if (Math.random() < 0.6) this.add(LEAVES, 1); if (Math.random() < 0.1) this.add(LOG, 1); }
+          else this.add(drop, 1);
+        }
+        this.events.push("break");
         this.mining = { key: "", t: 0, need: 1 };
       }
     } else this.mining = { key: "", t: 0, need: 1 };
