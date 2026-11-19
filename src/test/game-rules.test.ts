@@ -66,6 +66,24 @@ describe("underground bunker access", () => {
     g.keys.clear(); advance(g, 0.5); expect(g.p.y).toBeCloseTo(14.5);
   });
 
+  it("touch movement can climb both up and down a ladder", () => {
+    const g = room();
+    for (let y = 11; y < 18; y++) {
+      g.world.set(32, y, 32, LADDER);
+      g.world.set(32, y, 31, STONE); g.world.set(32, y, 33, STONE);
+    }
+    g.stick.y = 1; advance(g, 1); expect(g.p.y).toBeCloseTo(14.5);
+    g.stick.y = -1; advance(g, 1); expect(g.p.y).toBeCloseTo(11.5);
+  });
+
+  it("starting another world clears old digging and movement input", () => {
+    const g = room(); g.keys.add("KeyW"); g.mouseL = true; g.jumpHeld = true;
+    g.stick = { x: 1, y: 1 }; g.target = { x: 32, y: 10, z: 32, n: [0, 1, 0] };
+    g.mining = { key: "old", t: 1, need: 2 }; g.start(42);
+    expect(g.keys.size).toBe(0); expect(g.mouseL).toBe(false); expect(g.jumpHeld).toBe(false);
+    expect(g.stick).toEqual({ x: 0, y: 0 }); expect(g.target).toBeNull(); expect(g.mining.t).toBe(0);
+  });
+
   it("a placed bunker door consumes inventory and is passable to the player only", () => {
     const g = room(); g.inv = { [DOOR]: 1 }; g.selected = 6;
     g.target = { x: 32, y: 10, z: 31, n: [0, 1, 0] }; g.place();

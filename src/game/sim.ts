@@ -67,6 +67,8 @@ export class Game {
     this.time = 12; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
     this.zombies = []; this.spawnQuota = 0; this.spawnedThisNight = 0;
     this.status = "playing"; this.paused = false; this.toasts = [];
+    this.keys.clear(); this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
+    this.target = null; this.mining = { key: "", t: 0, need: 1 };
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
   }
 
@@ -230,7 +232,7 @@ export class Game {
     if ((k.has("Space") || this.jumpHeld) && (p.ground || swim)) p.vy = swim ? 3.2 : JUMP;
     const onLadder = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z)) === LADDER || this.world.get(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) === LADDER;
     // move() applies gravity: compensate while attached to a ladder so idle means idle.
-    if (onLadder) p.vy = ((k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : k.has("KeyS") ? -3 : 0) + GRAVITY * dt * (swim ? 0.3 : 1);
+    if (onLadder) p.vy = ((k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : (k.has("KeyS") || this.stick.y < -0.3) ? -3 : 0) + GRAVITY * dt * (swim ? 0.3 : 1);
     this.move(p, mx, mz, dt, PW, PH);
     const feet = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
     if (feet === LAVA) { p.health -= 30 * dt; this.hurtFlash = 0.2; }

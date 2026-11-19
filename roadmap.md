@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Check bunker access across all controls and new-world restarts
 - [x] Fix digging and entering underground bunkers
 - [x] Deeper world so you can dig underground bunkers
 - [x] Craftable ladders
