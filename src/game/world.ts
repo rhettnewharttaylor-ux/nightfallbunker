@@ -7,8 +7,10 @@ export type MapSize = keyof typeof MAP_SIZES;
 export function setMapSize(n: number) { W = n; D = n; }
 export const SEA = 18;
 export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, BRICK = 7, ORE = 8, STEEL = 9, WATER = 10, LAVA = 11, SAND = 12, DOOR = 13, SPIKES = 14, LAMP = 15, BIRCH = 16, LADDER = 17;
+export const VENT = 18, BLAST_DOOR = 19, CONCRETE = 20;
+export const SHRUB = 21;
 /** Blocks you can walk through. */
-export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER]);
+export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB]);
 /** Blocks the crosshair passes through. */
 export const FLUID = new Set([WATER, LAVA]);
 
@@ -30,6 +32,10 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [LAMP]: { name: "Lamp", color: [1.0, 0.88, 0.5], hardness: 0.5, hp: 4 },
   [LADDER]: { name: "Ladder", color: [0.62, 0.44, 0.24], hardness: 0.4, hp: 3 },
   [BIRCH]: { name: "Birch log", color: [0.85, 0.83, 0.76], hardness: 1.1, hp: 3 },
+  [VENT]: { name: "Air vent", color: [0.64, 0.76, 0.72], hardness: 2, hp: 25 },
+  [BLAST_DOOR]: { name: "Blast door", color: [0.74, 0.78, 0.8], hardness: 5, hp: 90 },
+  [CONCRETE]: { name: "Reinforced concrete", color: [0.64, 0.65, 0.6], hardness: 3, hp: 36 },
+  [SHRUB]: { name: "Shrub", color: [0.38, 0.5, 0.23], hardness: 0.2, hp: 1 },
 };
 
 function hash(x: number, z: number, seed: number) {
@@ -48,6 +54,7 @@ export class World {
   data = new Uint8Array(W * D * H);
   w = W; d = D;
   version = 0;
+  bunkers: { x: number; y: number; z: number; entrance: [number, number, number]; hidden: boolean }[] = [];
   idx(x: number, y: number, z: number) { return x + z * W + y * W * D; }
   inBounds(x: number, y: number, z: number) { return x >= 0 && z >= 0 && y >= 0 && x < W && z < D && y < H; }
   get(x: number, y: number, z: number) { return this.inBounds(x, y, z) ? (this.data[this.idx(x, y, z)] as number) : AIR; }
@@ -60,7 +67,7 @@ export class World {
     if (y < 0 || x < 0 || z < 0 || x >= W || z >= D) return true;
     if (y >= H) return false;
     const b = this.data[this.idx(x, y, z)] as number;
-    if (b === DOOR) return zombie;
+    if (b === DOOR || b === BLAST_DOOR) return zombie;
     return !PASSABLE.has(b);
   }
   surface(x: number, z: number) {
@@ -70,6 +77,7 @@ export class World {
   generate(seed: number) {
     if (this.w !== W || this.d !== D) { this.w = W; this.d = D; this.data = new Uint8Array(W * D * H); }
     this.data.fill(0);
+    this.bunkers = [];
     const cx = W / 2, cz = D / 2;
     for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
       const n = smooth(x / 14, z / 14, seed) * 0.65 + smooth(x / 5, z / 5, seed + 7) * 0.35;
@@ -97,25 +105,30 @@ export class World {
         for (let up = 1; up < 4; up++) this.set(px + dx, y + up, pz + dz, AIR);
       }
     }
-    // houses
-    const houses: [number, number][] = [];
+    // A nearby bunker has a descending, two-wide entrance facing spawn.
+    const bunkers: [number, number][] = [];
     const want = Math.max(3, Math.round((W * D) / 1000));
-    for (let i = 0; i < 300 && houses.length < want; i++) {
+    const addBunker = (hx: number, hz: number, y0: number) => {
+      bunkers.push([hx, hz]); this.buildBunker(hx, y0, hz, bunkers.length > 1);
+    };
+    addBunker(cx - 4, cz + 8, this.surface(cx, cz + 3));
+    addBunker(cx - 4, cz - 16, this.surface(cx, cz - 21));
+    for (let i = 0; i < 300 && bunkers.length < want; i++) {
       const relaxed = i > 150;
       const hx = 4 + Math.floor(hash(i, 9, seed + 51) * (W - 12)), hz = 4 + Math.floor(hash(9, i, seed + 53) * (D - 12));
-      if (Math.hypot(hx - cx, hz - cz) < 8 || houses.some(([a, b]) => Math.abs(a - hx) < 9 && Math.abs(b - hz) < 9)) continue;
+      if (Math.hypot(hx - cx, hz - cz) < 10 || bunkers.some(([a, b]) => Math.abs(a - hx) < 12 && Math.abs(b - hz) < 16)) continue;
       const y0 = this.surface(hx + 2, hz + 2);
       if (y0 <= SEA || y0 > SEA + (relaxed ? 16 : 9)) continue;
-      houses.push([hx, hz]);
-      this.buildHouse(hx, y0, hz);
+      addBunker(hx, hz, y0);
     }
     // trees
     for (let x = 3; x < W - 3; x++) for (let z = 3; z < D - 3; z++) {
       if (Math.hypot(x - cx, z - cz) < 6) continue;
-      if (houses.some(([a, b]) => x > a - 3 && x < a + 8 && z > b - 3 && z < b + 8)) continue;
-      if (hash(x, z, seed + 11) > 0.03) continue;
+      if (bunkers.some(([a, b]) => x > a - 3 && x < a + 11 && z > b - 8 && z < b + 11)) continue;
       const y0 = this.surface(x, z);
       if (this.get(x, y0 - 1, z) !== GRASS) continue;
+      if (hash(x, z, seed + 73) < 0.045) this.set(x, y0, z, SHRUB);
+      if (hash(x, z, seed + 11) > 0.03) continue;
       const birch = hash(z, x, seed + 61) < 0.35;
       const th = 4 + Math.floor(hash(z, x, seed) * 3);
       for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = th - 2; dy <= th + 1; dy++) {
@@ -126,25 +139,43 @@ export class World {
     }
     this.version++;
   }
-  private buildHouse(hx: number, y0: number, hz: number) {
-    const S = 6, WH = 3;
-    for (let x = hx - 1; x <= hx + S; x++) for (let z = hz - 1; z <= hz + S; z++) {
-      for (let y = y0; y < y0 + WH + 4; y++) this.set(x, y, z, AIR);
-      for (let y = y0 - 1; y > y0 - 4; y--) if (PASSABLE.has(this.get(x, y, z))) this.set(x, y, z, DIRT);
+  private buildBunker(hx: number, y0: number, hz: number, hidden: boolean) {
+    const floor = y0 - 6;
+    this.bunkers.push({ x: hx, y: floor + 1, z: hz, entrance: [hx + 3.5, y0, hz - 5.5], hidden });
+    // Buried 6×6 room, three blocks of headroom, concrete shell.
+    for (let x = hx; x < hx + 8; x++) for (let z = hz; z < hz + 8; z++)
+      for (let y = floor; y <= floor + 4; y++) {
+        const shell = x === hx || x === hx + 7 || z === hz || z === hz + 7 || y === floor || y === floor + 4;
+        this.set(x, y, z, shell ? CONCRETE : AIR);
+      }
+    // Open stairwell: descending steps are also climbable with jump on the return trip.
+    for (let s = 0; s <= 5; s++) {
+      const z = hz - 5 + s, step = y0 - 1 - s;
+      for (let x = hx + 2; x <= hx + 5; x++) {
+        this.set(x, step, z, CONCRETE);
+        for (let y = step + 1; y <= y0 + 2; y++) this.set(x, y, z, x === hx + 2 || x === hx + 5 ? CONCRETE : AIR);
+      }
     }
-    for (let x = hx; x < hx + S; x++) for (let z = hz; z < hz + S; z++) {
-      this.set(x, y0 - 1, z, PLANKS);
-      const edge = x === hx || z === hz || x === hx + S - 1 || z === hz + S - 1;
-      const corner = (x === hx || x === hx + S - 1) && (z === hz || z === hz + S - 1);
-      if (edge) for (let y = y0; y < y0 + WH; y++) this.set(x, y, z, corner ? LOG : PLANKS);
+    // Surface portal and a protected, two-block-tall inner doorway.
+    for (let x = hx + 2; x <= hx + 5; x++) this.set(x, y0 + 3, hz - 5, CONCRETE);
+    for (const x of [hx + 3, hx + 4]) {
+      this.set(x, floor + 1, hz, BLAST_DOOR); this.set(x, floor + 2, hz, BLAST_DOOR);
+      this.set(x, floor + 3, hz, CONCRETE);
     }
-    // door gap + windows
-    this.set(hx + 2, y0, hz, AIR); this.set(hx + 2, y0 + 1, hz, AIR);
-    this.set(hx, y0 + 1, hz + 2, AIR); this.set(hx + S - 1, y0 + 1, hz + 3, AIR);
-    // stepped roof
-    for (let l = 0; l < 3; l++) for (let x = hx - 1 + l; x <= hx + S - l; x++) for (let z = hz - 1 + l; z <= hz + S - l; z++)
-      if (l === 2 || x === hx - 1 + l || z === hz - 1 + l || x === hx + S - l || z === hz + S - l) this.set(x, y0 + WH + l, z, BRICK);
-    this.set(hx + S - 2, y0, hz + S - 2, LAMP);
+    this.set(hx + 1, floor + 3, hz + 7, VENT);
+    this.set(hx + 6, floor + 3, hz + 7, VENT);
+    this.set(hx + 1, floor + 3, hz + 1, LAMP);
+    this.set(hx + 6, floor + 3, hz + 6, LAMP);
+    // Exterior vent shafts mark the otherwise buried room.
+    for (const x of [hx + 1, hx + 6]) {
+      for (let y = floor + 4; y <= y0; y++) this.set(x, y, hz + 7, CONCRETE);
+      this.set(x, y0 + 1, hz + 7, VENT);
+    }
+    if (hidden) for (const x of [hx + 3, hx + 4]) {
+      this.set(x, y0, hz - 5, LEAVES);
+      this.set(x, y0 + 1, hz - 5, LEAVES);
+      this.set(x, y0 + 2, hz - 5, SHRUB);
+    }
   }
 }
 
@@ -157,28 +188,34 @@ const FACES: { n: [number, number, number]; c: [number, number, number][]; shade
   { n: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], shade: 0.7 },
 ];
 
-export function buildMesh(w: World) {
+export function buildMesh(w: World, layer: "solid" | "water" = "solid") {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], ind: number[] = [];
   for (let y = 0; y < H; y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const b = w.data[w.idx(x, y, z)] as number;
-    if (!b) continue;
-    const base = BLOCKS[b]!.color;
+    if (!b || (layer === "water" ? b !== WATER : b === WATER)) continue;
+    const block = BLOCKS[b];
+    if (!block) continue;
+    const base = block.color;
     const tint = b === LAMP || b === LAVA ? 1.15 : 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
       const nb = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER)) continue;
+      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB)) continue;
       if (f.n[1] === -1 && y === 0) continue;
       const i0 = pos.length / 3;
       let s = f.shade * tint;
       let c = base;
-      if (b === GRASS && f.n[1] !== 1) c = f.n[1] === -1 ? BLOCKS[DIRT]!.color : [0.5, 0.45, 0.26];
+      if (b === GRASS && f.n[1] !== 1) c = f.n[1] === -1 ? (BLOCKS[DIRT]?.color ?? base) : [0.5, 0.45, 0.26];
       const top = (b === WATER || b === LAVA) && w.get(x, y + 1, z) === AIR ? 0.12 : b === SPIKES ? 0.55 : 0;
       for (let k = 0; k < 4; k++) {
-        const cc = f.c[k]!; pos.push(x + cc[0], y + cc[1] - (cc[1] === 1 ? top : 0), z + cc[2]);
+        const cc = f.c[k]; if (!cc) continue;
+        const inset = b === SHRUB ? 0.14 : b === LADDER ? 0.08 : 0;
+        const height = b === SHRUB ? 0.65 : 1;
+        pos.push(x + inset + cc[0] * (1 - inset * 2), y + cc[1] * height - (cc[1] === 1 ? top : 0), z + inset + cc[2] * (1 - inset * 2));
         nor.push(f.n[0], f.n[1], f.n[2]);
         col.push(c[0] * s, c[1] * s, c[2] * s);
       }
-      uv.push(0, 0, 0, 1, 1, 1, 1, 0);
+      const tile = b === VENT ? 1 : b === BLAST_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : 0;
+      uv.push(tile / 8, 0, tile / 8, 1, (tile + 1) / 8, 1, (tile + 1) / 8, 0);
       ind.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
     }
   }
@@ -195,7 +232,7 @@ export function raycast(w: World, o: [number, number, number], d: [number, numbe
   let n: [number, number, number] = [0, 0, 0];
   let t = 0;
   while (t <= max) {
-    if (!PASSABLE.has(w.get(x, y, z)) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER) return { x, y, z, n, dist: t };
+    if (!PASSABLE.has(w.get(x, y, z)) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB) return { x, y, z, n, dist: t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }

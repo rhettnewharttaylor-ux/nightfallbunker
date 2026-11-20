@@ -30,3 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Game rules live in src/game/*.ts (no React/three imports); src/components/game only draws that state — keeps the simulation testable.
+- Generated shelters expose entrance coordinates in World.bunkers, and multi-cell parts validate every cell before placement — keeps bunker access testable and avoids partial structures.

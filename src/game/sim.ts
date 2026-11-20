@@ -1,14 +1,14 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, setMapSize, MAP_SIZES, type MapSize } from "./world";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, setMapSize, MAP_SIZES, type MapSize } from "./world";
 export type WorldSettings = { seed: string; size: MapSize; dayLen: number };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
 const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
-export const BANDAGE = 100, PICKAXE = 101, SWORD = 102;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER];
-export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber" };
+export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB];
+export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
 
 export type Recipe = { id: string; label: string; out: number; qty: number; cost: [number, number][]; tool?: boolean; hint: string };
@@ -20,6 +20,10 @@ export const RECIPES: Recipe[] = [
   { id: "spikes", label: "Spike trap ×2", out: SPIKES, qty: 2, cost: [[ORE, 2], [PLANKS, 1]], hint: "Place outside your walls. Shreds zombies standing on it." },
   { id: "lamp", label: "Lamp ×2", out: LAMP, qty: 2, cost: [[ORE, 1], [LEAVES, 2]], hint: "Lights up your bunker." },
   { id: "ladder", label: "Ladder ×3", out: LADDER, qty: 3, cost: [[PLANKS, 2]], hint: "Place in a shaft. Hold Space or W to climb." },
+  { id: "vent", label: "Air vent ×2", out: VENT, qty: 2, cost: [[STEEL, 1], [ORE, 1]], hint: "Armored wall grille. Keeps zombies out." },
+  { id: "blast", label: "Blast door", out: BLAST_DOOR, qty: 1, cost: [[STEEL, 4], [ORE, 2]], hint: "Two blocks tall. Triple a bunker door's strength." },
+  { id: "concrete", label: "Reinforced concrete ×4", out: CONCRETE, qty: 4, cost: [[STONE, 4], [ORE, 1]], hint: "Heavy-duty bunker walls and ceilings." },
+  { id: "bomb", label: "Clearing bomb", out: BOMB, qty: 1, cost: [[ORE, 6], [STONE, 4]], hint: "Excavates a 4-block radius after a 3-second fuse." },
   { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
   { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
@@ -54,6 +58,25 @@ export class Game {
   /** Touch movement input, -1..1 */
   stick = { x: 0, y: 0 };
   jumpHeld = false;
+  digMode: "tunnel" | "room" = "tunnel";
+  buildMode: "single" | "wall" | "floor" = "single";
+  sandbox = false;
+  infinite = false;
+  invincible = false;
+  instantDig = false;
+  bombs: { x: number; y: number; z: number; fuse: number }[] = [];
+  blastFlash = 0;
+
+  /** Local single-player cheats, never an identity or authorization check. */
+  unlockSandbox(code: string) { if (code !== "3141") return false; this.sandbox = true; return true; }
+  setCheat(cheat: "infinite" | "invincible" | "instantDig", on: boolean) {
+    if (!this.sandbox) return false;
+    this[cheat] = on;
+    if (cheat === "infinite" && on) { this.tools.pick = true; this.tools.sword = true; }
+    return true;
+  }
+  setSun(night: boolean) { if (this.sandbox) this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12); }
+  clearHorde() { if (this.sandbox) this.zombies = []; }
 
   start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number } = {}) {
     setMapSize(MAP_SIZES[opts.size ?? "small"]);
@@ -61,7 +84,7 @@ export class Game {
     const n = typeof seed === "number" ? seed : /^\d+$/.test(seed.trim()) ? Number(seed) : [...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) >>> 0;
     this.seed = n;
     this.world.generate(n);
-    this.p = { x: W / 2 + 0.5, y: this.world.surface(W / 2, D / 2) + 0.01, z: D / 2 + 0.5, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
+    this.p = { x: W / 2 + 0.5, y: this.world.surface(W / 2, D / 2) + 0.01, z: D / 2 + 0.5, vy: 0, ground: false, yaw: Math.PI, pitch: 0, health: 100 };
     this.inv = { [PLANKS]: 6 };
     this.tools = { pick: false, sword: false };
     this.time = 12; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
@@ -69,6 +92,8 @@ export class Game {
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.keys.clear(); this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
+    this.selected = 0; this.bombs = []; this.blastFlash = 0;
+    this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
   }
 
@@ -82,8 +107,8 @@ export class Game {
     return this.cycle - t < 10 ? (this.cycle - t) / 10 : 1;
   }
   toast(text: string) { this.toasts.push({ text, t: 4 }); if (this.toasts.length > 3) this.toasts.shift(); }
-  count(i: number) { return this.inv[i] ?? 0; }
-  add(i: number, n: number) { this.inv[i] = this.count(i) + n; }
+  count(i: number) { return this.infinite ? Infinity : this.inv[i] ?? 0; }
+  add(i: number, n: number) { if (!this.infinite) this.inv[i] = this.count(i) + n; }
 
   canCraft(r: Recipe) {
     if (r.tool && (r.out === PICKAXE ? this.tools.pick : this.tools.sword)) return false;
@@ -172,11 +197,29 @@ export class Game {
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
     const { x, y, z, n } = this.target;
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
+    if (item === BOMB) {
+      if (!this.world.inBounds(bx, by, bz)) return;
+      this.bombs.push({ x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3 });
+      this.add(BOMB, -1); this.toast("Clearing charge armed — 3 seconds"); return;
+    }
     if (!this.world.inBounds(bx, by, bz) || ![AIR, WATER].includes(this.world.get(bx, by, bz))) return;
     const hit = (q: { x: number; y: number; z: number }) => q.x + PW > bx && q.x - PW < bx + 1 && q.z + PW > bz && q.z - PW < bz + 1 && q.y + PH > by && q.y < by + 1;
     if (hit(this.p) || this.zombies.some(hit)) return;
-    this.world.set(bx, by, bz, item); this.events.push("place");
-    this.add(item, -1);
+    const cells: { x: number; y: number; z: number }[] = [];
+    const wide = this.buildMode !== "single" && item !== BLAST_DOOR && item !== LADDER;
+    for (let a = wide ? -1 : 0; a <= (wide ? 1 : 0); a++) for (let b = 0; b < (wide ? 3 : item === BLAST_DOOR ? 2 : 1); b++) {
+      if (wide && this.buildMode === "floor") cells.push({ x: bx + a, y: by, z: bz + b - 1 });
+      else cells.push({ x: bx + (Math.abs(n[2]) >= Math.abs(n[0]) ? a : 0), y: by + b, z: bz + (Math.abs(n[2]) < Math.abs(n[0]) ? a : 0) });
+    }
+    if (this.count(item) < (item === BLAST_DOOR ? 1 : cells.length)) { this.toast(`Need ${cells.length} ${itemName(item)}`); return; }
+    for (const { x: cx, y: cy, z: cz } of cells) {
+      if (!this.world.inBounds(cx, cy, cz) || ![AIR, WATER].includes(this.world.get(cx, cy, cz))) { this.toast("Not enough clear space"); return; }
+      const overlapsCell = (q: { x: number; y: number; z: number }) => q.x + PW > cx && q.x - PW < cx + 1 && q.z + PW > cz && q.z - PW < cz + 1 && q.y + PH > cy && q.y < cy + 1;
+      if (overlapsCell(this.p) || this.zombies.some(overlapsCell)) return;
+    }
+    for (const cell of cells) this.world.set(cell.x, cell.y, cell.z, item);
+    this.events.push("place");
+    this.add(item, -(item === BLAST_DOOR ? 1 : cells.length));
   }
 
   /** A wall opening at body height must clear both feet and head to be walkable. */
@@ -185,6 +228,15 @@ export class Game {
     const { x, y, z, n } = this.target;
     const blocks = [{ x, y, z }];
     const feet = Math.floor(this.p.y + 0.01);
+    if (this.digMode === "room" && n[1] === 0) {
+      const room: { x: number; y: number; z: number }[] = [];
+      for (let a = -1; a <= 1; a++) for (let dy = 0; dy < 3; dy++) {
+        const cx = x + (n[2] !== 0 ? a : 0), cz = z + (n[0] !== 0 ? a : 0), cy = feet + dy;
+        const b = this.world.get(cx, cy, cz);
+        if (this.world.inBounds(cx, cy, cz) && b !== AIR && b !== WATER && b !== LAVA) room.push({ x: cx, y: cy, z: cz });
+      }
+      return room;
+    }
     if (n[1] === 0 && (y === feet || y === feet + 1)) {
       const otherY = y === feet ? feet + 1 : feet;
       const other = this.world.get(x, otherY, z);
@@ -201,6 +253,22 @@ export class Game {
     const wasNight = this.isNight;
     this.time += dt;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    this.blastFlash = Math.max(0, this.blastFlash - dt);
+    for (const bomb of this.bombs) {
+      bomb.fuse -= dt;
+      if (bomb.fuse > 0) continue;
+      let removed = 0;
+      for (let x = Math.floor(bomb.x) - 4; x <= Math.floor(bomb.x) + 4; x++)
+        for (let y = Math.max(1, Math.floor(bomb.y) - 4); y <= Math.floor(bomb.y) + 4; y++)
+          for (let z = Math.floor(bomb.z) - 4; z <= Math.floor(bomb.z) + 4; z++) {
+            if (Math.hypot(x + 0.5 - bomb.x, y + 0.5 - bomb.y, z + 0.5 - bomb.z) > 4) continue;
+            const b = this.world.get(x, y, z);
+            if (b === AIR || b === WATER || b === LAVA) continue;
+            this.world.set(x, y, z, AIR); removed++;
+          }
+      this.events.push("crash"); this.blastFlash = 0.35; this.toast(`Excavated ${removed} blocks`);
+    }
+    this.bombs = this.bombs.filter((bomb) => bomb.fuse > 0);
 
     // Phase transitions
     if (!wasNight && this.isNight) {
@@ -244,7 +312,7 @@ export class Game {
     if (this.mouseL && this.target && !this.zombieInSight()) {
       const blocks = this.miningBlocks();
       const key = blocks.map(({ x, y, z }) => `${x},${y},${z}`).join(";");
-      const need = blocks.reduce((sum, { x, y, z }) => sum + (BLOCKS[this.world.get(x, y, z)]?.hardness ?? 0), 0) * (this.tools.pick ? 0.5 : 1);
+      const need = this.instantDig ? 0.05 : blocks.reduce((sum, { x, y, z }) => sum + (BLOCKS[this.world.get(x, y, z)]?.hardness ?? 0), 0) * (this.tools.pick ? 0.5 : 1);
       if (this.mining.key !== key) this.mining = { key, t: 0, need };
       this.mining.t += dt;
       if (this.mining.t >= this.mining.need) {
@@ -283,7 +351,7 @@ export class Game {
           const b = this.world.get(fx, by, fz);
           if (b !== AIR && b !== WATER && b !== LAVA && b !== SPIKES) {
             z.breakT += dt;
-            if (z.breakT >= BLOCKS[b]!.hp) { this.world.set(fx, by, fz, AIR); z.breakT = 0; this.events.push("crash"); }
+            if (z.breakT >= (BLOCKS[b]?.hp ?? 1)) { this.world.set(fx, by, fz, AIR); z.breakT = 0; this.events.push("crash"); }
           }
         }
       } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
@@ -292,6 +360,7 @@ export class Game {
       }
     }
     this.zombies = this.zombies.filter((z) => z.hp > 0 && z.y > -5);
+    if (this.invincible) p.health = 100;
     if (p.health <= 0) { p.health = 0; this.status = "dead"; }
   }
 

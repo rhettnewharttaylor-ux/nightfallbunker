@@ -3,8 +3,10 @@ import { Canvas } from "@react-three/fiber";
 import { Scene } from "./Scene";
 import { TouchControls } from "./TouchControls";
 import { unlockAudio } from "./audio";
-import { Game, HOTBAR, RECIPES, itemName, BANDAGE, type WorldSettings } from "@/game/sim";
-import { BLOCKS, LEAVES, ORE } from "@/game/world";
+import { Game, HOTBAR, RECIPES, itemName, BANDAGE, BOMB, type WorldSettings } from "@/game/sim";
+import { Button } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight, Wind, Shield, Blocks, Bomb } from "lucide-react";
+import { BLOCKS, LEAVES, ORE, VENT, BLAST_DOOR, CONCRETE } from "@/game/world";
 
 const swatch = (i: number) => {
   const c = BLOCKS[i]?.color ?? [0.5, 0.5, 0.5];
@@ -21,6 +23,8 @@ export default function GameApp() {
   const [best, setBest] = useState(0);
   const [touch, setTouch] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
   const [settings, setSettings] = useState<WorldSettings>({ seed: "", size: "small", dayLen: 140 });
 
   useEffect(() => {
@@ -58,7 +62,7 @@ export default function GameApp() {
         setMenu((m) => { game.paused = !m; if (!m) { setCrafting(false); document.exitPointerLock(); } return !m; });
         return;
       }
-      if (game.paused && !e.code.startsWith("Key")) return;
+      if (game.paused && e.code !== "KeyC" && e.code !== "Tab") return;
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (e.code === "KeyF" && !e.repeat) { game.mouseL = true; game.attackClick(); }
       if (e.code === "KeyR" && !e.repeat) game.place();
@@ -68,9 +72,13 @@ export default function GameApp() {
         return;
       }
       if (e.code === "KeyH") game.useBandage();
+      if (e.code === "KeyX") game.digMode = game.digMode === "room" ? "tunnel" : "room";
+      if (e.code === "KeyB") game.buildMode = game.buildMode === "single" ? "wall" : game.buildMode === "wall" ? "floor" : "single";
       const n = Number(e.key);
       if (n >= 1 && n <= HOTBAR.length) game.selected = n - 1;
       if (e.code === "Digit0") game.selected = 9;
+      if (e.code === "BracketLeft") game.selected = (game.selected + HOTBAR.length - 1) % HOTBAR.length;
+      if (e.code === "BracketRight") game.selected = (game.selected + 1) % HOTBAR.length;
       game.keys.add(e.code);
       if (e.code === "Space") e.preventDefault();
     };
@@ -109,7 +117,7 @@ export default function GameApp() {
 
   const startGame = () => {
     unlockAudio(); game.start(settingsRef.current.seed || undefined, settingsRef.current); setCrafting(false); setMenu(false);
-    game.paused = false; if (!touch) lock();
+    game.paused = false; setCode(""); setCodeError(""); if (!touch) lock();
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -131,6 +139,7 @@ export default function GameApp() {
         <Scene game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
       </Canvas>
 
+      {game.blastFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-primary/30" />}
       {game.hurtFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-destructive/30" />}
 
       {playing && (
@@ -148,7 +157,7 @@ export default function GameApp() {
 
           {/* top bar */}
           <div className="pointer-events-none absolute left-4 right-4 top-4 flex items-start justify-between gap-4">
-            <div className="hud-panel min-w-56">
+            <div className="hud-panel w-56 max-w-full">
               <div className="flex items-center justify-between font-display text-xs">
                 <span>{night ? `NIGHT ${game.day}` : `DAY ${game.day}`}</span>
                 <span className={night ? "text-destructive" : "text-primary"}>{night ? "Dawn in" : "Dusk in"} {fmt(game.phaseLeft)}</span>
@@ -161,7 +170,7 @@ export default function GameApp() {
                 <span>{night ? `${game.zombies.length} hunting` : `Nights survived ${game.nightsSurvived}`}</span>
               </div>
             </div>
-            <div className="flex max-w-sm flex-col items-end gap-1">
+            <div className="flex max-w-sm min-w-0 flex-col items-end gap-1">
               {game.toasts.map((t, i) => (
                 <div key={i} className="hud-panel text-sm" style={{ opacity: Math.min(1, t.t) }}>{t.text}</div>
               ))}
@@ -169,35 +178,41 @@ export default function GameApp() {
           </div>
 
           {/* hotbar */}
-          <div className="pointer-events-none absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-            <div className="text-xs text-hud-ink drop-shadow">
-              {itemName(HOTBAR[game.selected]!)} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
+          <div className="absolute bottom-4 left-1/2 flex w-[min(760px,96vw)] -translate-x-1/2 flex-col items-center gap-2" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="max-w-full text-center text-xs text-hud-ink drop-shadow">
+              {itemName(HOTBAR[game.selected] ?? 0)} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
+               · {game.digMode === "room" ? "Room dig" : "Tunnel dig"} · {game.buildMode}
               {game.tools.pick && " · ⛏"}{game.tools.sword && " · 🗡"}
             </div>
-            <div className="flex gap-1.5 hud-panel !p-1.5">
+            <div className="flex max-w-full items-center gap-1 hud-panel !p-1.5">
+              <Button variant="ghost" size="icon" title="Previous block ([)" aria-label="Previous block" className="shrink-0 text-hud-ink" onClick={() => { game.selected = (game.selected + HOTBAR.length - 1) % HOTBAR.length; }}><ChevronLeft /></Button>
+              <div className="flex min-w-0 gap-1 overflow-x-auto">
               {HOTBAR.map((b, i) => (
-                <div key={b} className={`relative h-12 w-12 border-2 ${i === game.selected ? "border-primary" : "border-hud-track"}`}>
+                <Button key={b} variant="ghost" title={itemName(b)} aria-label={itemName(b)} aria-pressed={i === game.selected} onClick={() => { game.selected = i; }} className={`relative h-10 w-10 shrink-0 rounded-none border-2 p-0 sm:h-12 sm:w-12 ${i === game.selected ? "border-primary" : "border-hud-track"}`}>
                   <div className="absolute inset-1.5" style={{ background: swatch(b) }} />
-                  <span className="absolute left-1 top-0 font-display text-[10px] text-hud-ink/70">{i + 1}</span>
-                  <span className="absolute bottom-0 right-1 font-display text-xs text-hud-ink drop-shadow">{game.count(b)}</span>
-                </div>
+                  <span className="absolute left-1 top-0 font-display text-[10px] text-hud-ink/70">{i < 9 ? i + 1 : i === 9 ? "0" : ""}</span>
+                  {b === BOMB ? <Bomb className="relative text-hud" /> : b === VENT ? <Wind className="relative text-hud" /> : b === BLAST_DOOR ? <Shield className="relative text-hud" /> : b === CONCRETE ? <Blocks className="relative text-hud" /> : null}
+                  <span className="absolute bottom-0 right-1 font-display text-xs text-hud-ink drop-shadow">{game.infinite ? "∞" : game.count(b)}</span>
+                </Button>
               ))}
+              </div>
+              <Button variant="ghost" size="icon" title="Next block (])" aria-label="Next block" className="shrink-0 text-hud-ink" onClick={() => { game.selected = (game.selected + 1) % HOTBAR.length; }}><ChevronRight /></Button>
             </div>
           </div>
         </>
       )}
 
-      {playing && touch && !crafting && <TouchControls game={game} onCraft={toggleCraftTouch} />}
+      {playing && touch && !crafting && !menu && <TouchControls game={game} onCraft={toggleCraftTouch} />}
 
       {playing && !touch && !locked && !crafting && (
         <div className="pointer-events-none absolute left-1/2 top-20 -translate-x-1/2 hud-panel !py-1.5 text-xs">
-          Arrows look · F dig · R place · C craft · Esc menu
+          Arrows look · F dig · R place · [ ] block · C craft
         </div>
       )}
 
       {playing && menu && (
         <div className="absolute inset-0 flex items-center justify-center bg-overlay/70" onMouseDown={(e) => e.stopPropagation()}>
-          <div className="hud-panel w-[min(380px,92vw)] !p-6 text-center">
+          <div className="hud-panel w-[min(480px,92vw)] max-h-[90dvh] overflow-y-auto !p-6 text-center">
             <h2 className="font-display text-2xl">Paused</h2>
             <div className="mt-3 text-xs text-hud-ink/70">Seed {game.seed} · {game.world.w}×{game.world.d} · Day {Math.round(game.dayLen / 60 * 10) / 10} min</div>
             <div className="mt-4 text-left text-xs text-hud-ink/80">
@@ -207,22 +222,34 @@ export default function GameApp() {
                 </select>
               </label>
             </div>
-            <button className="btn-primary mt-5 w-full !py-2.5" onClick={resume}>Resume (Esc)</button>
-            <button className="btn-ghost mt-2 w-full" onClick={quit}>Quit to title</button>
+            <div className="mt-4 space-y-3 border-t border-hud-track pt-4 text-left text-xs">
+              <fieldset><legend className="mb-2 font-display">Excavation</legend><div className="flex gap-2">{(["tunnel", "room"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.digMode === mode} className={game.digMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.digMode = mode; }}>{mode === "room" ? "3×3 room" : "Walkable tunnel"}</Button>)}</div></fieldset>
+              <fieldset><legend className="mb-2 font-display">Construction</legend><div className="flex flex-wrap gap-2">{(["single", "wall", "floor"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.buildMode === mode} className={game.buildMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.buildMode = mode; }}>{mode === "single" ? "1 block" : mode === "wall" ? "3×3 wall" : "3×3 floor"}</Button>)}</div></fieldset>
+              <h3 className="font-display">Sandbox panel</h3>
+              {!game.sandbox ? <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else setCodeError(""); }}>
+                <input aria-label="Sandbox code" type="password" inputMode="numeric" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+                <Button type="submit">Unlock</Button>{codeError && <p className="w-full text-destructive" role="alert">{codeError}</p>}
+              </form> : <div className="space-y-3">
+                {(["infinite", "invincible", "instantDig"] as const).map((cheat) => <label key={cheat} className="flex items-center justify-between gap-3"><span>{cheat === "infinite" ? "Infinite supplies + tools" : cheat === "invincible" ? "Invincible" : "Instant excavation"}</span><input type="checkbox" checked={game[cheat]} onChange={(e) => game.setCheat(cheat, e.target.checked)} /></label>)}
+                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearHorde()}>Clear horde</Button></div>
+              </div>}
+            </div>
+            <Button className="btn-primary mt-5 w-full !py-2.5" onClick={resume}>Resume (Esc)</Button>
+            <Button className="btn-ghost mt-2 w-full" onClick={quit}>Quit to title</Button>
           </div>
         </div>
       )}
 
       {playing && touch && !menu && (
-        <button className="touch-btn absolute right-3 top-28 !h-10 !w-16 text-xs" onClick={() => { setMenu(true); game.paused = true; }}>Menu</button>
+        <Button className="touch-btn absolute right-3 top-28 !h-10 !w-16 text-xs" onClick={() => { setMenu(true); game.paused = true; }}>Menu</Button>
       )}
 
       {playing && crafting && (
         <div className="absolute inset-0 flex items-center justify-center bg-overlay/60" onMouseDown={(e) => e.stopPropagation()}>
-          <div className="hud-panel w-[min(560px,92vw)]">
+          <div className="hud-panel w-[min(560px,92vw)] max-h-[88dvh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xl">Workbench</h2>
-              <button className="btn-ghost" onClick={() => { setCrafting(false); game.paused = false; if (!touch) lock(); }}>{touch ? "Close" : "Close (C)"}</button>
+              <Button className="btn-ghost" onClick={() => { setCrafting(false); game.paused = false; if (!touch) lock(); }}>{touch ? "Close" : "Close (C)"}</Button>
             </div>
             <div className="mt-4 grid gap-2">
               {RECIPES.map((r) => {
@@ -236,9 +263,9 @@ export default function GameApp() {
                         {r.cost.map(([i, n]) => `${n} ${itemName(i)} (${game.count(i)})`).join(" + ")} — {r.hint}
                       </div>
                     </div>
-                    <button className="btn-primary shrink-0" disabled={!ok} onClick={() => game.craft(r)}>
+                    <Button className="btn-primary shrink-0" disabled={!ok} onClick={() => game.craft(r)}>
                       {owned ? "Owned" : "Craft"}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -249,7 +276,7 @@ export default function GameApp() {
 
       {game.status !== "playing" && (
         <div className="absolute inset-0 flex items-center justify-center bg-overlay/70 p-4" onMouseDown={(e) => e.stopPropagation()}>
-          <div className="hud-panel w-[min(520px,94vw)] !p-8 text-center">
+          <div className="hud-panel w-[min(520px,94vw)] max-h-[94dvh] overflow-y-auto !p-5 sm:!p-8 text-center">
             {game.status === "title" ? (
               <>
                 <p className="font-display text-xs tracking-widest text-primary">VOXEL BUNKER SURVIVAL</p>
@@ -268,14 +295,14 @@ export default function GameApp() {
             <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-1 text-left text-xs text-hud-ink/70">
               <span>WASD · move</span><span>Arrow keys · look around</span>
               <span>Hold F · dig / hit</span><span>R · place block</span>
-              <span>1–9, 0 / wheel · pick block</span><span>C · workbench</span>
+              <span>1–9, 0 / [ ] · pick block</span><span>C · workbench</span>
               <span>Q E · turn too</span><span>Mouse optional</span>
               <span>Space · jump, Shift · run</span><span>H · bandage</span>
-              <span>Esc / P · pause menu</span>
+              <span>Esc / P · pause menu</span><span>X · dig mode, B · build mode</span>
             </div>
-            <button className="btn-primary mt-6 w-full !py-3 text-base" onClick={startGame}>
+            <Button className="btn-primary mt-6 w-full !py-3 text-base" onClick={startGame}>
               {game.status === "title" ? "Start digging (Enter)" : "Try again (Enter)"}
-            </button>
+            </Button>
             <div className="mt-4 grid grid-cols-3 gap-2 text-left text-xs text-hud-ink/80">
               <label className="col-span-3 sm:col-span-1">Seed
                 <input className="mt-1 w-full bg-hud-track px-2 py-1.5 text-hud-ink" placeholder="random" value={settings.seed}

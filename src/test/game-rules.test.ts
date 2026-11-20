@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { Game, RECIPES, DAY_LEN } from "@/game/sim";
-import { LOG, PLANKS, STONE, BRICK, AIR, LADDER, DOOR, WATER, LAVA, SPIKES } from "@/game/world";
+import { Game, RECIPES, DAY_LEN, HOTBAR, BOMB } from "@/game/sim";
+import { LOG, PLANKS, STONE, BRICK, AIR, LADDER, DOOR, WATER, LAVA, SPIKES, VENT, BLAST_DOOR, CONCRETE, STEEL, ORE, SHRUB, BLOCKS } from "@/game/world";
 
 describe("game rules", () => {
   it("1 log crafts 4 planks", () => {
@@ -24,7 +24,7 @@ describe("underground bunker access", () => {
   function room() {
     const g = new Game(); g.start(42); g.world.data.fill(AIR);
     for (let x = 30; x <= 34; x++) for (let z = 28; z <= 34; z++) g.world.set(x, 10, z, STONE);
-    g.p = { ...g.p, x: 32.5, y: 11, z: 32.5, pitch: 0 };
+    g.p = { ...g.p, x: 32.5, y: 11, z: 32.5, pitch: 0, yaw: 0 };
     return g;
   }
   function advance(g: Game, seconds: number) { for (let i = 0; i < seconds * 20; i++) g.step(0.05); }
@@ -151,10 +151,12 @@ d2("world settings", () => {
     const g = new G2(); g.start(3, { dayLen: 280 }); g.time = 200;
     e2(g.isNight).toBe(false);
   });
-  i2("every seed has houses", () => {
+  i2("every seed has underground bunkers and a hidden bunker", () => {
     for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const g = new G2(); g.start(s);
-      e2(g.world.data.includes(15)).toBe(true);
+      e2(g.world.bunkers.length).toBeGreaterThanOrEqual(2);
+      e2(g.world.bunkers.some((b) => b.hidden)).toBe(true);
+      e2(g.world.data.includes(CONCRETE)).toBe(true);
     }
   });
 });

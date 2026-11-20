@@ -1,4 +1,12 @@
 # Roadmap
+- [ ] Improve digging and building with room, wall, and floor tools
+- [ ] Add richer block, water, tree, and shrub visuals and hidden bunkers
+- [ ] Add a 3141 sandbox cheats panel (local game only, not account administration)
+- [ ] Add craftable mass-clearing bombs
+- [ ] Verify the expanded game on desktop and small screens
+- [ ] Craftable air vents, blast doors, and reinforced bunker walls
+- [ ] Replace generated houses with enterable underground bunkers
+- [ ] Test crafting, bunker entry, and keyboard/touch selection of new parts
 - [x] Check bunker access across all controls and new-world restarts
 - [x] Fix digging and entering underground bunkers
 - [x] Deeper world so you can dig underground bunkers
@@ -7,5 +15,5 @@
 - [x] World settings below Start Digging (seed, map size, day length)
 - [x] Bigger map sizes
 - [x] In-game pause/settings menu (Esc)
-- [x] Houses on every map
+- [x] Structures on every map (being upgraded to bunkers)
 - [x] Live test: placing, bunker parts, swimming, lava

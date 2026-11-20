@@ -7,15 +7,28 @@ import { playEvent } from "./audio";
 
 function makeTexture() {
   const c = document.createElement("canvas");
-  c.width = c.height = 16;
-  const g = c.getContext("2d")!;
-  for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) {
+  c.width = 128; c.height = 16;
+  const g = c.getContext("2d");
+  if (!g) return new THREE.Texture();
+  for (let x = 0; x < 128; x++) for (let y = 0; y < 16; y++) {
     const v = 200 + Math.floor(Math.random() * 55);
     g.fillStyle = `rgb(${v},${v},${v})`;
     g.fillRect(x, y, 1, 1);
   }
   g.fillStyle = "rgba(0,0,0,0.18)";
-  g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 16);
+  for (let tile = 0; tile < 8; tile++) { g.fillRect(tile * 16, 15, 16, 1); g.fillRect(tile * 16 + 15, 0, 1, 16); }
+  // Grilles, door braces, and panel seams share a compact voxel texture atlas.
+  g.fillStyle = "rgba(0,0,0,0.72)";
+  for (let y = 3; y <= 12; y += 3) g.fillRect(19, y, 10, 2);
+  g.fillStyle = "rgba(0,0,0,0.4)";
+  g.fillRect(39, 1, 2, 14); g.fillRect(33, 4, 14, 2); g.fillRect(33, 11, 14, 2);
+  g.fillRect(48, 7, 16, 1); g.fillRect(55, 0, 1, 7); g.fillRect(60, 8, 1, 8);
+  g.fillStyle = "rgba(0,0,0,0.38)";
+  for (let x = 65; x < 80; x += 3) g.fillRect(x, 0, 1, 16);
+  for (let y = 0; y < 16; y += 4) for (let x = 80; x < 96; x += 4) g.fillRect(x + (y % 8 ? 1 : 0), y, 2, 2);
+  for (let x = 96; x < 112; x++) { g.fillRect(x, (x * 7) % 16, 1, 2); }
+  g.fillStyle = "rgba(255,255,255,0.36)";
+  for (let y = 3; y < 16; y += 5) g.fillRect(113, y, 12, 1);
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -27,6 +40,8 @@ const DAY_SKY = new THREE.Color("#9cc7e8"), DUSK = new THREE.Color("#d98a5b"), N
 export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
   const { camera, scene } = useThree();
   const meshRef = useRef<THREE.Mesh>(null);
+  const waterGeo = useMemo(() => new THREE.BufferGeometry(), []);
+  const waterMat = useRef<THREE.MeshPhongMaterial>(null);
   const geo = useMemo(() => new THREE.BufferGeometry(), []);
   const tex = useMemo(() => makeTexture(), []);
   const version = useRef(-1);
@@ -56,7 +71,15 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
       geo.setAttribute("uv", new THREE.BufferAttribute(m.uv, 2));
       geo.setIndex(new THREE.BufferAttribute(m.ind, 1));
       geo.computeBoundingSphere();
+      const water = buildMesh(w, "water");
+      waterGeo.setAttribute("position", new THREE.BufferAttribute(water.pos, 3));
+      waterGeo.setAttribute("normal", new THREE.BufferAttribute(water.nor, 3));
+      waterGeo.setAttribute("color", new THREE.BufferAttribute(water.col, 3));
+      waterGeo.setAttribute("uv", new THREE.BufferAttribute(water.uv, 2));
+      waterGeo.setIndex(new THREE.BufferAttribute(water.ind, 1));
+      waterGeo.computeBoundingSphere();
     }
+    if (waterMat.current) waterMat.current.opacity = 0.66 + Math.sin(game.time * 1.5) * 0.04;
     const [ex, ey, ez] = game.eye();
     camera.position.set(ex, ey, ez);
     camera.rotation.set(game.p.pitch, game.p.yaw, 0);
@@ -89,8 +112,9 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
         g.rotation.y = z.yaw;
         const s = 1 + (z.hurt > 0 ? 0.08 : 0);
         g.scale.set(s, s, s);
-        g.children[2]!.rotation.x = -Math.PI / 2 + Math.sin(game.time * 8 + i) * 0.15;
-        g.children[3]!.rotation.x = -Math.PI / 2 - Math.sin(game.time * 8 + i) * 0.15;
+        const left = g.children[2], right = g.children[3];
+        if (left) left.rotation.x = -Math.PI / 2 + Math.sin(game.time * 8 + i) * 0.15;
+        if (right) right.rotation.x = -Math.PI / 2 - Math.sin(game.time * 8 + i) * 0.15;
       }
     });
     if (!ready.current && geo.index) { ready.current = true; onReady(); }
@@ -105,6 +129,9 @@ export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
       <mesh ref={meshRef} geometry={geo}>
         <meshLambertMaterial vertexColors map={tex} />
       </mesh>
+      <mesh geometry={waterGeo}><meshPhongMaterial ref={waterMat} map={tex} vertexColors transparent opacity={0.7} shininess={95} depthWrite={false} side={THREE.DoubleSide} /></mesh>
+      {game.bombs.map((bomb, i) => <mesh key={i} position={[bomb.x, bomb.y, bomb.z]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color={bomb.fuse % 0.5 < 0.25 ? "#ef553b" : "#454c40"} emissive="#451509" /></mesh>)}
+      {game.world.bunkers.flatMap((bunker, i) => [[bunker.x + 1.5, bunker.y + 2.5, bunker.z + 1.5], [bunker.x + 6.5, bunker.y + 2.5, bunker.z + 6.5]].map((position, j) => <pointLight key={`${i}-${j}`} position={position as [number, number, number]} intensity={12} distance={9} decay={1.5} color="#ffe0a2" />))}
       <mesh ref={hl}>
         <boxGeometry args={[1.01, 1.01, 1.01]} />
         <meshBasicMaterial color="#111" wireframe transparent opacity={0.6} />
