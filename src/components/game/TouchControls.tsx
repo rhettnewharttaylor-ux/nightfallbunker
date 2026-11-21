@@ -46,7 +46,7 @@ export function TouchControls({ game, onCraft }: { game: Game; onCraft: () => vo
       {/* action buttons */}
       <div className="absolute bottom-24 right-4 grid grid-cols-2 gap-2">
         <button className="touch-btn" {...hold(() => { game.mouseL = true; game.attackClick(); }, () => { game.mouseL = false; })}>Mine</button>
-        <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.place(); }}>Place</button>
+        <button className="touch-btn" {...hold(() => { game.placeHeld = true; game.placeCd = 0; }, () => { game.placeHeld = false; })}>Place</button>
         <button className="touch-btn" {...hold(() => { game.jumpHeld = true; }, () => { game.jumpHeld = false; })}>Jump</button>
         <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.selected = (game.selected + 1) % HOTBAR.length; }}>Next</button>
       </div>

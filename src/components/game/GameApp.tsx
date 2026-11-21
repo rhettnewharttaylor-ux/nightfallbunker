@@ -65,7 +65,7 @@ export default function GameApp() {
       if (game.paused && e.code !== "KeyC" && e.code !== "Tab") return;
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (e.code === "KeyF" && !e.repeat) { game.mouseL = true; game.attackClick(); }
-      if (e.code === "KeyR" && !e.repeat) game.place();
+      if (e.code === "KeyR" && !e.repeat) { game.placeHeld = true; game.placeCd = 0; }
       if (e.code === "KeyC" || e.code === "Tab") {
         e.preventDefault();
         setCrafting((c) => { game.paused = !c; if (c) lock(); else document.exitPointerLock(); return !c; });
@@ -82,7 +82,7 @@ export default function GameApp() {
       game.keys.add(e.code);
       if (e.code === "Space") e.preventDefault();
     };
-    const ku = (e: KeyboardEvent) => { game.keys.delete(e.code); if (e.code === "KeyF") game.mouseL = false; };
+    const ku = (e: KeyboardEvent) => { game.keys.delete(e.code); if (e.code === "KeyF") game.mouseL = false; if (e.code === "KeyR") game.placeHeld = false; };
     const mm = (e: MouseEvent) => {
       // Without mouse capture (e.g. inside the editor preview), drag with any button to look.
       if (!document.pointerLockElement && !(e.buttons && game.status === "playing" && !game.paused)) return;
@@ -93,7 +93,7 @@ export default function GameApp() {
       if (!document.pointerLockElement) return;
       game.selected = (game.selected + (e.deltaY > 0 ? 1 : -1) + HOTBAR.length) % HOTBAR.length;
     };
-    const up = (e: MouseEvent) => { if (e.button === 0) game.mouseL = false; };
+    const up = (e: MouseEvent) => { if (e.button === 0) game.mouseL = false; if (e.button === 2) game.placeHeld = false; };
     document.addEventListener("pointerlockchange", onLock);
     window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
     window.addEventListener("mousemove", mm); window.addEventListener("wheel", wheel);
@@ -112,7 +112,7 @@ export default function GameApp() {
     if (crafting || menu) return;
     if (!document.pointerLockElement) lock();
     if (e.button === 0) { game.mouseL = true; game.attackClick(); }
-    if (e.button === 2) game.place();
+    if (e.button === 2) { game.placeHeld = true; game.placeCd = 0; }
   };
 
   const startGame = () => {
@@ -165,8 +165,13 @@ export default function GameApp() {
               <div className="mt-2 h-2 w-full bg-hud-track">
                 <div className="h-full bg-health transition-all" style={{ width: `${p.health}%` }} />
               </div>
+              {game.air < 10 && (
+                <div className="mt-1 flex items-center gap-1 text-xs text-hud-ink" aria-label="Breath">
+                  {Array.from({ length: 10 }, (_, i) => <span key={i} className={`h-2.5 w-2.5 rounded-full border border-hud-ink/60 ${i < Math.ceil(game.air) ? "bg-primary" : "bg-transparent"}`} />)}
+                </div>
+              )}
               <div className="mt-1 flex justify-between text-xs text-hud-ink/70">
-                <span>Health {Math.ceil(p.health)}</span>
+                <span>Health {Math.ceil(p.health)} / 100</span>
                 <span>{night ? `${game.zombies.length} hunting` : `Nights survived ${game.nightsSurvived}`}</span>
               </div>
             </div>
@@ -178,7 +183,7 @@ export default function GameApp() {
           </div>
 
           {/* hotbar */}
-          <div className="absolute bottom-4 left-1/2 flex w-[min(760px,96vw)] -translate-x-1/2 flex-col items-center gap-2" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="absolute bottom-4 left-1/2 z-30 flex w-[min(760px,96vw)] -translate-x-1/2 flex-col items-center gap-2" onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <div className="max-w-full text-center text-xs text-hud-ink drop-shadow">
               {itemName(HOTBAR[game.selected] ?? 0)} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
                · {game.digMode === "room" ? "Room dig" : "Tunnel dig"} · {game.buildMode}
@@ -186,7 +191,7 @@ export default function GameApp() {
             </div>
             <div className="flex max-w-full items-center gap-1 hud-panel !p-1.5">
               <Button variant="ghost" size="icon" title="Previous block ([)" aria-label="Previous block" className="shrink-0 text-hud-ink" onClick={() => { game.selected = (game.selected + HOTBAR.length - 1) % HOTBAR.length; }}><ChevronLeft /></Button>
-              <div className="flex min-w-0 gap-1 overflow-x-auto">
+              <div className="flex min-w-0 snap-x gap-1 overflow-x-auto overscroll-contain [touch-action:pan-x]">
               {HOTBAR.map((b, i) => (
                 <Button key={b} variant="ghost" title={itemName(b)} aria-label={itemName(b)} aria-pressed={i === game.selected} onClick={() => { game.selected = i; }} className={`relative h-10 w-10 shrink-0 rounded-none border-2 p-0 sm:h-12 sm:w-12 ${i === game.selected ? "border-primary" : "border-hud-track"}`}>
                   <div className="absolute inset-1.5" style={{ background: swatch(b) }} />

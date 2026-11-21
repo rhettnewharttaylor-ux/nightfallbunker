@@ -4,6 +4,7 @@ export type WorldSettings = { seed: string; size: MapSize; dayLen: number };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
 const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
+const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DROWN_DPS = 10;
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
@@ -58,6 +59,10 @@ export class Game {
   /** Touch movement input, -1..1 */
   stick = { x: 0, y: 0 };
   jumpHeld = false;
+  /** Held place button/right mouse: repeats placement. */
+  placeHeld = false; placeCd = 0;
+  /** Seconds of breath left underwater (max AIR_MAX). */
+  air = AIR_MAX;
   digMode: "tunnel" | "room" = "tunnel";
   buildMode: "single" | "wall" | "floor" = "single";
   sandbox = false;
@@ -90,7 +95,7 @@ export class Game {
     this.time = 12; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
     this.zombies = []; this.spawnQuota = 0; this.spawnedThisNight = 0;
     this.status = "playing"; this.paused = false; this.toasts = [];
-    this.keys.clear(); this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
+    this.keys.clear(); this.placeHeld = false; this.placeCd = 0; this.air = AIR_MAX; this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
     this.selected = 0; this.bombs = []; this.blastFlash = 0;
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
@@ -205,6 +210,7 @@ export class Game {
     if (!this.world.inBounds(bx, by, bz) || ![AIR, WATER].includes(this.world.get(bx, by, bz))) return;
     const hit = (q: { x: number; y: number; z: number }) => q.x + PW > bx && q.x - PW < bx + 1 && q.z + PW > bz && q.z - PW < bz + 1 && q.y + PH > by && q.y < by + 1;
     if (hit(this.p) || this.zombies.some(hit)) return;
+    if (item === LADDER && ![[1,0],[-1,0],[0,1],[0,-1]].some(([ox, oz]) => this.world.solid(bx + ox!, by, bz + oz!, false))) { this.toast("Ladders must be placed against a wall"); return; }
     const cells: { x: number; y: number; z: number }[] = [];
     const wide = this.buildMode !== "single" && item !== BLAST_DOOR && item !== LADDER;
     for (let a = wide ? -1 : 0; a <= (wide ? 1 : 0); a++) for (let b = 0; b < (wide ? 3 : item === BLAST_DOOR ? 2 : 1); b++) {
@@ -301,7 +307,20 @@ export class Game {
     const onLadder = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z)) === LADDER || this.world.get(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) === LADDER;
     // move() applies gravity: compensate while attached to a ladder so idle means idle.
     if (onLadder) p.vy = ((k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : (k.has("KeyS") || this.stick.y < -0.3) ? -3 : 0) + GRAVITY * dt * (swim ? 0.3 : 1);
-    this.move(p, mx, mz, dt, PW, PH);
+    const wasGround = p.ground, fallVy = p.vy;
+    const blocked = this.move(p, mx, mz, dt, PW, PH);
+    // Shore exit: swimming into a 1-block ledge hops you out.
+    if (swim && blocked && (mx || mz) && !this.world.solid(Math.floor(p.x + Math.sign(mx) * 0.6), Math.floor(p.y + 1.1), Math.floor(p.z + Math.sign(mz) * 0.6))) p.vy = 6;
+    // Fall damage on hard landings (water and ladders break the fall).
+    const landedIn = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
+    if (p.ground && !wasGround && !onLadder && landedIn !== WATER && fallVy < -SAFE_FALL_SPEED) {
+      p.health -= Math.round((-fallVy - SAFE_FALL_SPEED) * FALL_DMG); this.hurtFlash = 0.3; this.events.push("hurt");
+    }
+    // Breath: drains with head underwater, refills in air.
+    const headWet = this.world.get(Math.floor(p.x), Math.floor(p.y + EYE), Math.floor(p.z)) === WATER;
+    if (headWet) { this.air = Math.max(0, this.air - dt); if (this.air === 0) { p.health -= DROWN_DPS * dt; this.hurtFlash = 0.15; } }
+    else this.air = Math.min(AIR_MAX, this.air + dt * 4);
+    if (this.placeHeld) { this.placeCd -= dt; if (this.placeCd <= 0) { this.place(); this.placeCd = PLACE_REPEAT; } } else this.placeCd = 0;
     const feet = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
     if (feet === LAVA) { p.health -= 30 * dt; this.hurtFlash = 0.2; }
     if (!this.isNight && p.health < 100) p.health = Math.min(100, p.health + dt * 1.5);

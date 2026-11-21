@@ -150,7 +150,7 @@ export class World {
       }
     // Open stairwell: descending steps are also climbable with jump on the return trip.
     for (let s = 0; s <= 5; s++) {
-      const z = hz - 5 + s, step = y0 - 1 - s;
+      const z = hz - 5 + s, step = Math.max(floor, y0 - 2 - s);
       for (let x = hx + 2; x <= hx + 5; x++) {
         this.set(x, step, z, CONCRETE);
         for (let y = step + 1; y <= y0 + 2; y++) this.set(x, y, z, x === hx + 2 || x === hx + 5 ? CONCRETE : AIR);
