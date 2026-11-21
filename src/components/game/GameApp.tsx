@@ -25,11 +25,15 @@ export default function GameApp() {
   const [menu, setMenu] = useState(false);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
+  const [menuView, setMenuView] = useState<"main" | "help" | "settings">("main");
+  const [showLabel, setShowLabel] = useState(true);
+  const [label, setLabel] = useState<{ sel: number; at: number }>({ sel: -1, at: 0 });
   const [settings, setSettings] = useState<WorldSettings>({ seed: "", size: "small", dayLen: 140 });
 
   useEffect(() => {
     setTouch(window.matchMedia("(pointer: coarse)").matches);
     setBest(Number(localStorage.getItem("hollowdeep-best") || 0));
+    setShowLabel(localStorage.getItem("nightfall-item-label") !== "off");
     const id = setInterval(() => setTick((t) => t + 1), 120);
     return () => clearInterval(id);
   }, []);
@@ -50,7 +54,11 @@ export default function GameApp() {
     const onLock = () => {
       const l = !!document.pointerLockElement;
       setLocked(l);
-      if (!l) game.mouseL = false;
+      if (!l) {
+        game.mouseL = false; game.placeHeld = false;
+        // Browsers swallow the Esc that releases mouse capture: open the menu on that same press.
+        if (game.status === "playing" && !game.paused) { game.paused = true; setMenuView("main"); setMenu(true); setCrafting(false); }
+      }
     };
     const kd = (e: KeyboardEvent) => {
       if (game.status !== "playing") {
@@ -59,6 +67,7 @@ export default function GameApp() {
       }
       if (e.code === "Escape" || e.code === "KeyP") {
         e.preventDefault();
+        setMenuView("main");
         setMenu((m) => { game.paused = !m; if (!m) { setCrafting(false); document.exitPointerLock(); } return !m; });
         return;
       }
@@ -127,6 +136,9 @@ export default function GameApp() {
   startRef.current = startGame;
   const toggleCraftTouch = () => setCrafting((c) => { game.paused = !c; return !c; });
 
+  if (label.sel !== game.selected) setLabel({ sel: game.selected, at: Date.now() });
+  const labelVisible = showLabel && label.sel >= 0 && Date.now() - label.at < 1000;
+  const toggleLabel = (on: boolean) => { setShowLabel(on); localStorage.setItem("nightfall-item-label", on ? "on" : "off"); };
   const p = game.p;
   const night = game.isNight;
   const playing = game.status === "playing";
@@ -184,12 +196,15 @@ export default function GameApp() {
 
           {/* hotbar */}
           <div className="absolute bottom-4 left-1/2 z-30 flex w-[min(760px,96vw)] -translate-x-1/2 flex-col items-center gap-2" onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <div className="max-w-full text-center text-xs text-hud-ink drop-shadow">
-              {itemName(HOTBAR[game.selected] ?? 0)} · Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
+            <div aria-live="polite" className={`font-display text-lg text-hud-ink drop-shadow-[0_2px_2px_rgba(0,0,0,0.9)] transition-opacity duration-300 ${labelVisible ? "opacity-100" : "opacity-0"}`}>
+              {itemName(HOTBAR[game.selected] ?? 0)}
+            </div>
+            <div className="max-w-full text-center text-xs text-hud-ink/80 drop-shadow">
+              Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
                · {game.digMode === "room" ? "Room dig" : "Tunnel dig"} · {game.buildMode}
               {game.tools.pick && " · ⛏"}{game.tools.sword && " · 🗡"}
             </div>
-            <div className="flex max-w-full items-center gap-1 hud-panel !p-1.5">
+            <div className="flex max-w-full items-center gap-1 hud-panel !bg-hud/40 !p-1.5 backdrop-blur-[2px]">
               <Button variant="ghost" size="icon" title="Previous block ([)" aria-label="Previous block" className="shrink-0 text-hud-ink" onClick={() => { game.selected = (game.selected + HOTBAR.length - 1) % HOTBAR.length; }}><ChevronLeft /></Button>
               <div className="flex min-w-0 snap-x gap-1 overflow-x-auto overscroll-contain [touch-action:pan-x]">
               {HOTBAR.map((b, i) => (
@@ -218,35 +233,49 @@ export default function GameApp() {
       {playing && menu && (
         <div className="absolute inset-0 flex items-center justify-center bg-overlay/70" onMouseDown={(e) => e.stopPropagation()}>
           <div className="hud-panel w-[min(480px,92vw)] max-h-[90dvh] overflow-y-auto !p-6 text-center">
-            <h2 className="font-display text-2xl">Paused</h2>
-            <div className="mt-3 text-xs text-hud-ink/70">Seed {game.seed} · {game.world.w}×{game.world.d} · Day {Math.round(game.dayLen / 60 * 10) / 10} min</div>
-            <div className="mt-4 text-left text-xs text-hud-ink/80">
+            <h2 className="font-display text-2xl">{menuView === "main" ? "Paused" : menuView === "help" ? "How to play" : "Settings"}</h2>
+            <div className="mt-2 text-xs text-hud-ink/70">Seed {game.seed} · {game.world.w}×{game.world.d}</div>
+            {menuView === "main" && <div className="mt-5 grid gap-2">
+              <Button className="btn-primary w-full !py-2.5" onClick={resume}>Resume (Esc)</Button>
+              <Button className="btn-ghost w-full" onClick={() => setMenuView("help")}>How to play</Button>
+              <Button className="btn-ghost w-full" onClick={() => setMenuView("settings")}>Settings</Button>
+              <Button className="btn-ghost w-full" onClick={quit}>Quit to title</Button>
+            </div>}
+            {menuView === "help" && <ol className="mt-4 list-decimal space-y-2 pl-5 text-left text-sm text-hud-ink/90">
+              <li><b>Day:</b> dig with {touch ? "Mine" : "F or left-click"}, chop trees, collect stone and ore.</li>
+              <li><b>Craft</b> ({touch ? "Craft button" : "C"}): planks, ladders, doors, vents, blast doors, concrete.</li>
+              <li><b>Build a bunker</b> underground. Place blocks with {touch ? "Place" : "R or right-click"} — hold to keep placing.</li>
+              <li><b>Night:</b> zombies come. Seal yourself in with strong blocks and blast doors.</li>
+              <li>Watch your health and breath underwater. Long falls hurt. Bandages heal ({touch ? "Heal" : "H"}).</li>
+              <li>Hidden bunkers are buried around the map — look for vents poking out of the ground.</li>
+            </ol>}
+            {menuView === "settings" && <div className="mt-4 space-y-3 text-left text-xs text-hud-ink/80">
+              <label className="flex items-center justify-between gap-3"><span>Show item name when switching</span><input type="checkbox" checked={showLabel} onChange={(e) => toggleLabel(e.target.checked)} /></label>
               <label className="flex items-center justify-between gap-2">Day length (this run)
                 <select className="bg-hud-track px-2 py-1" value={game.dayLen} onChange={(e) => { const d = Number(e.target.value); game.dayLen = d; game.nightLen = Math.round(d * 4 / 7); setSettings((s) => ({ ...s, dayLen: d })); }}>
                   <option value={70}>Short</option><option value={140}>Normal</option><option value={280}>Long</option>
                 </select>
               </label>
-            </div>
-            <div className="mt-4 space-y-3 border-t border-hud-track pt-4 text-left text-xs">
+              <div className="space-y-3 border-t border-hud-track pt-4">
               <fieldset><legend className="mb-2 font-display">Excavation</legend><div className="flex gap-2">{(["tunnel", "room"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.digMode === mode} className={game.digMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.digMode = mode; }}>{mode === "room" ? "3×3 room" : "Walkable tunnel"}</Button>)}</div></fieldset>
               <fieldset><legend className="mb-2 font-display">Construction</legend><div className="flex flex-wrap gap-2">{(["single", "wall", "floor"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.buildMode === mode} className={game.buildMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.buildMode = mode; }}>{mode === "single" ? "1 block" : mode === "wall" ? "3×3 wall" : "3×3 floor"}</Button>)}</div></fieldset>
-              <h3 className="font-display">Sandbox panel</h3>
+              <h3 className="font-display">Codes</h3>
               {!game.sandbox ? <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else setCodeError(""); }}>
-                <input aria-label="Sandbox code" type="password" inputMode="numeric" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+                <input aria-label="Code" type="password" inputMode="numeric" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
                 <Button type="submit">Unlock</Button>{codeError && <p className="w-full text-destructive" role="alert">{codeError}</p>}
               </form> : <div className="space-y-3">
                 {(["infinite", "invincible", "instantDig"] as const).map((cheat) => <label key={cheat} className="flex items-center justify-between gap-3"><span>{cheat === "infinite" ? "Infinite supplies + tools" : cheat === "invincible" ? "Invincible" : "Instant excavation"}</span><input type="checkbox" checked={game[cheat]} onChange={(e) => game.setCheat(cheat, e.target.checked)} /></label>)}
                 <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearHorde()}>Clear horde</Button></div>
               </div>}
-            </div>
-            <Button className="btn-primary mt-5 w-full !py-2.5" onClick={resume}>Resume (Esc)</Button>
-            <Button className="btn-ghost mt-2 w-full" onClick={quit}>Quit to title</Button>
+              </div>
+            </div>}
+            {menuView !== "main" && <Button className="btn-ghost mt-5 w-full" onClick={() => setMenuView("main")}>Back</Button>}
           </div>
         </div>
       )}
 
       {playing && touch && !menu && (
-        <Button className="touch-btn absolute right-3 top-28 !h-10 !w-16 text-xs" onClick={() => { setMenu(true); game.paused = true; }}>Menu</Button>
+        <Button className="touch-btn absolute right-3 top-28 !h-10 !w-16 text-xs" onClick={() => { setMenuView("main"); setMenu(true); game.paused = true; }}>Menu</Button>
       )}
 
       {playing && crafting && (
