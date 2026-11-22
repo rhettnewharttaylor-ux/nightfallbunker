@@ -173,4 +173,14 @@
   .touch-btn { background: var(--hud); color: var(--hud-ink); border: 2px solid var(--hud-track); font-family: var(--font-display); font-size: 0.7rem; width: 4.25rem; height: 4.25rem; border-radius: 9999px; touch-action: none; }
   .touch-btn:active { border-color: var(--primary); }
   .btn-ghost { font-family: var(--font-display); font-size: 0.7rem; color: var(--hud-ink); opacity: 0.7; cursor: pointer; }
+  .item-label { text-shadow: 0 2px 2px var(--overlay), 0 0 5px var(--overlay); }
+  .item-label-fade { animation: item-label-fade 1s linear forwards; }
+}
+
+@keyframes item-label-fade {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item-label-fade { animation-timing-function: steps(1, end); }
 }

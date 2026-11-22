@@ -9,6 +9,7 @@ const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
 export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB];
+export const HOTBAR_SLOTS = 10;
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
 
@@ -48,6 +49,22 @@ export class Game {
   keys = new Set<string>();
   mouseL = false;
   selected = 0;
+  hotbar = HOTBAR.slice(0, HOTBAR_SLOTS);
+  /** Assign an inventory item to a quick slot; swap duplicates rather than losing a slot. */
+  equip(item: number, slot = this.selected) {
+    if (!HOTBAR.includes(item) || !Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) return false;
+    const old = this.hotbar[slot];
+    if (old === undefined) return false;
+    const existing = this.hotbar.indexOf(item);
+    if (existing >= 0) this.hotbar[existing] = old;
+    this.hotbar[slot] = item;
+    this.selected = slot;
+    return true;
+  }
+  clearInput() {
+    this.keys.clear(); this.mouseL = false; this.placeHeld = false; this.jumpHeld = false;
+    this.stick = { x: 0, y: 0 }; this.placeCd = 0;
+  }
   mining = { key: "", t: 0, need: 1 };
   target: { x: number; y: number; z: number; n: [number, number, number] } | null = null;
   toasts: { text: string; t: number }[] = [];
@@ -97,7 +114,7 @@ export class Game {
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.keys.clear(); this.placeHeld = false; this.placeCd = 0; this.air = AIR_MAX; this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
-    this.selected = 0; this.bombs = []; this.blastFlash = 0;
+    this.selected = 0; this.hotbar = HOTBAR.slice(0, HOTBAR_SLOTS); this.bombs = []; this.blastFlash = 0;
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
   }
@@ -197,7 +214,7 @@ export class Game {
 
   place() {
     if (this.status !== "playing" || this.paused || !this.target) return;
-    const item = HOTBAR[this.selected];
+    const item = this.hotbar[this.selected];
     if (item === undefined) return;
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
     const { x, y, z, n } = this.target;

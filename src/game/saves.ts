@@ -1,0 +1,60 @@
+import { z } from "zod";
+import { Game, HOTBAR, HOTBAR_SLOTS } from "./sim";
+import { H, MAP_SIZES } from "./world";
+
+const number = z.number().finite();
+const count = number.int().nonnegative().max(1e9);
+const position = { x: number, y: number, z: number };
+const bunker = z.object({ ...position, entrance: z.tuple([number, number, number]), hidden: z.boolean() });
+export const snapshotSchema = z.object({
+  version: z.literal(1), seed: count, size: z.enum(["small", "medium", "large"]),
+  dayLen: number.min(30).max(1000),
+  blocks: z.array(z.tuple([count.max(21), count.positive()])).max(128 * 128 * H),
+  bunkers: z.array(bunker).max(100),
+  p: z.object({ ...position, vy: number, ground: z.boolean(), yaw: number, pitch: number, health: number.min(0).max(100) }),
+  inv: z.record(z.string(), count), tools: z.object({ pick: z.boolean(), sword: z.boolean() }),
+  time: number.nonnegative(), day: count.positive(), nightsSurvived: count, kills: count,
+  selected: count.max(9), hotbar: z.array(count.refine((n) => HOTBAR.includes(n))).length(HOTBAR_SLOTS),
+  zombies: z.array(z.object({ ...position, id: count, vy: number, hp: number, cd: number, breakT: number, ground: z.boolean(), hurt: number, yaw: number })).max(200),
+  nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
+  air: number.min(0).max(10), digMode: z.enum(["tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
+  sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(),
+  bombs: z.array(z.object({ ...position, fuse: number.min(0).max(3) })).max(1000),
+}).superRefine((s, ctx) => {
+  const width = MAP_SIZES[s.size];
+  if (s.blocks.reduce((sum, [, n]) => sum + n, 0) !== width * width * H) ctx.addIssue({ code: "custom", message: "Incomplete world terrain" });
+  if (new Set(s.hotbar).size !== HOTBAR_SLOTS) ctx.addIssue({ code: "custom", message: "Duplicate hotbar items" });
+});
+export type WorldSnapshot = z.infer<typeof snapshotSchema>;
+
+export function snapshotGame(g: Game): WorldSnapshot {
+  const size = (Object.keys(MAP_SIZES) as (keyof typeof MAP_SIZES)[]).find((key) => MAP_SIZES[key] === g.world.w);
+  if (!size) throw new Error("Unsupported world size");
+  const blocks: [number, number][] = [];
+  for (const block of g.world.data) {
+    const last = blocks[blocks.length - 1];
+    if (last && last[0] === block) last[1]++;
+    else blocks.push([block, 1]);
+  }
+  return snapshotSchema.parse({
+    version: 1, size, seed: g.seed, dayLen: g.dayLen, blocks, bunkers: g.world.bunkers,
+    p: g.p, inv: g.inv, tools: g.tools, time: g.time, day: g.day, nightsSurvived: g.nightsSurvived,
+    kills: g.kills, selected: g.selected, hotbar: g.hotbar, zombies: g.zombies, nextId: g.nextId,
+    spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
+    air: g.air, digMode: g.digMode, buildMode: g.buildMode, sandbox: g.sandbox,
+    infinite: g.infinite, invincible: g.invincible, instantDig: g.instantDig, bombs: g.bombs,
+  });
+}
+
+export function restoreGame(g: Game, input: unknown) {
+  const s = snapshotSchema.parse(input);
+  g.start(s.seed, { size: s.size, dayLen: s.dayLen });
+  let offset = 0;
+  for (const [block, length] of s.blocks) { g.world.data.fill(block, offset, offset + length); offset += length; }
+  g.world.bunkers = s.bunkers; g.world.version++;
+  const { version, seed, size, blocks, bunkers, dayLen, ...state } = s;
+  Object.assign(g, state);
+  g.status = s.p.health > 0 ? "playing" : "dead";
+  g.paused = false; g.clearInput(); g.events = []; g.toasts = [];
+  g.toast("World restored");
+}

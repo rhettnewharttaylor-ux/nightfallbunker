@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Priority: accounts with Google/Apple, display-name profiles, and persistent world saves
 - [ ] Improve digging and building with room, wall, and floor tools
 - [ ] Add richer block, water, tree, and shrub visuals and hidden bunkers
 - [ ] Add a 3141 sandbox cheats panel (local game only, not account administration)
@@ -23,12 +24,11 @@
 - [x] Wall-mounted ladders, bubble meter, drowning, shore hop-out
 - [x] Health number out of 100
 - [x] Fix nearby bunker stairs not reaching the doorway
-- [ ] Instant Esc pause menu; settings/How to Play/Codes menu redesign
-- [ ] 10-slot see-through hotbar, fading item label, inventory screen
+- [ ] Verify instant Esc pause menu; settings/How to Play/Codes menu redesign
+- [ ] Finish and verify 10-slot hotbar and F-key/tablet inventory; move keyboard mining to G
 - [ ] Zombies spawn far away and wander instead of beelining
 - [ ] Electricity: generator, wiring, lights, powered doors, shock fences
 - [ ] Performance tuning for older devices; more settings
 - [ ] Creative mode, huge/colossal worlds, locked world settings
 - [ ] Rarer, deeper bunker variants with clear vent airspace
 - [ ] Better zombies, new hostile mobs, passive animals
-- [ ] Accounts (Google/Apple) and saved worlds
