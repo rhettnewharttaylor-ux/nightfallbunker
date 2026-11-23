@@ -32,3 +32,4 @@ use the editor.
 - Game rules live in src/game/*.ts (no React/three imports); src/components/game only draws that state — keeps the simulation testable.
 - Generated shelters expose entrance coordinates in World.bunkers, and multi-cell parts validate every cell before placement — keeps bunker access testable and avoids partial structures.
 - Keep the item catalog separate from each game's ten assignable quick slots; placement reads the quick slots so inventory assignments work across all controls.
+- Account world actions use authenticated server functions and owner-scoped revision checks; the game view mounts one world manager so autosaves and manual saves share the same active world.

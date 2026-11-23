@@ -1,5 +1,8 @@
 # Roadmap
-- [ ] Priority: accounts with Google/Apple, display-name profiles, and persistent world saves
+- [ ] Next 6: useful settings, expanded Codes, Creative mode, and locked world settings
+- [ ] Next 7: huge/colossal worlds and rarer, deeper, varied bunkers with clear vent airspace
+- [ ] Next 4: generators, wiring, powered lights/doors, and shock fences
+- [x] Priority: accounts with Google/Apple, display-name profiles, and persistent world saves
 - [ ] Improve digging and building with room, wall, and floor tools
 - [ ] Add richer block, water, tree, and shrub visuals and hidden bunkers
 - [ ] Add a 3141 sandbox cheats panel (local game only, not account administration)

@@ -7,7 +7,7 @@ const count = number.int().nonnegative().max(1e9);
 const position = { x: number, y: number, z: number };
 const bunker = z.object({ ...position, entrance: z.tuple([number, number, number]), hidden: z.boolean() });
 export const snapshotSchema = z.object({
-  version: z.literal(1), seed: count, size: z.enum(["small", "medium", "large"]),
+  version: z.literal(1), seed: number.int().nonnegative().max(0xffffffff), size: z.enum(["small", "medium", "large"]),
   dayLen: number.min(30).max(1000),
   blocks: z.array(z.tuple([count.max(21), count.positive()])).max(128 * 128 * H),
   bunkers: z.array(bunker).max(100),

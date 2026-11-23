@@ -18,7 +18,7 @@ export function useWorldManager(game: Game) {
   const queryClient = useQueryClient();
   const list = useServerFn(listWorlds), load = useServerFn(loadWorld), saveFn = useServerFn(saveWorld), removeFn = useServerFn(deleteWorld);
   const worlds = useQuery({ queryKey: ["worlds", user?.id], queryFn: () => list(), enabled: !!user, retry: 1 });
-  const newWorld = () => { active.current = null; setMessage(""); };
+  const newWorld = () => { active.current = null; setName("My bunker world"); setMessage(""); };
 
   const save = useCallback(async () => {
     const owner = userRef.current?.id;
@@ -64,7 +64,8 @@ export function useWorldManager(game: Game) {
     return () => { clearInterval(id); window.removeEventListener("beforeunload", beforeUnload); };
   }, [game, save]);
   useEffect(() => {
-    if (!user) { active.current = null; setMessage(""); return; }
+    if (active.current?.owner !== user?.id) active.current = null;
+    if (!user) { setMessage(""); return; }
     const pendingWorld = sessionStorage.getItem("nightfall-oauth-world");
     if (pendingWorld) {
       try { const data = JSON.parse(pendingWorld) as { name: string; snapshot: unknown }; if (game.status === "title") { restoreGame(game, data.snapshot); setName(data.name); } }
