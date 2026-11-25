@@ -115,7 +115,7 @@ export class World {
     }
     // A nearby bunker has a descending, two-wide entrance facing spawn.
     const bunkers: [number, number][] = [];
-    const want = Math.max(2, Math.round((W * D) / 5000));
+    const want = Math.max(2, Math.round((W * D) / 7500));
     const addBunker = (hx: number, hz: number, y0: number) => {
       bunkers.push([hx, hz]); this.buildBunker(hx, y0, hz, bunkers.length > 1, bunkers.length === 1 ? "entry" : bunkers.length % 2 === 0 ? "deep" : "store");
     };
@@ -148,7 +148,7 @@ export class World {
     this.version++;
   }
   private buildBunker(hx: number, y0: number, hz: number, hidden: boolean, variant: "entry" | "store" | "deep") {
-    const floor = Math.max(3, y0 - (variant === "deep" ? 13 : variant === "store" ? 9 : 6));
+    const floor = Math.max(3, y0 - (variant === "deep" ? 18 : variant === "store" ? 11 : 6));
     const hasVents = variant !== "deep";
     this.bunkers.push({ x: hx, y: floor + 1, z: hz, entrance: [hx + 3.5, y0, hz - 5.5], hidden, variant, vents: hasVents });
     // Buried 6×6 room, three blocks of headroom, concrete shell.

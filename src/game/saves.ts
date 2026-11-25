@@ -15,7 +15,8 @@ export const snapshotSchema = z.object({
   inv: z.record(z.string(), count), tools: z.object({ pick: z.boolean(), sword: z.boolean() }),
   time: number.nonnegative(), day: count.positive(), nightsSurvived: count, kills: count,
   selected: count.max(9), hotbar: z.array(count.refine((n) => HOTBAR.includes(n))).length(HOTBAR_SLOTS),
-  zombies: z.array(z.object({ ...position, id: count, vy: number, hp: number, cd: number, breakT: number, ground: z.boolean(), hurt: number, yaw: number })).max(200),
+  zombies: z.array(z.object({ ...position, id: count, vy: number, hp: number, cd: number, breakT: number, ground: z.boolean(), hurt: number, yaw: number, kind: z.enum(["walker", "runner", "brute"]).optional() })).max(200),
+  animals: z.array(z.object({ ...position, id: count, kind: z.enum(["deer", "boar"]), vy: number, ground: z.boolean(), yaw: number, hp: number, turn: number, hurt: number })).max(400).default([]),
   nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
   air: number.min(0).max(10), digMode: z.enum(["tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
   sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(), creative: z.boolean().default(false),
@@ -39,7 +40,7 @@ export function snapshotGame(g: Game): WorldSnapshot {
   return snapshotSchema.parse({
     version: 1, size, seed: g.seed, dayLen: g.dayLen, blocks, bunkers: g.world.bunkers,
     p: g.p, inv: g.inv, tools: g.tools, time: g.time, day: g.day, nightsSurvived: g.nightsSurvived,
-    kills: g.kills, selected: g.selected, hotbar: g.hotbar, zombies: g.zombies, nextId: g.nextId,
+    kills: g.kills, selected: g.selected, hotbar: g.hotbar, zombies: g.zombies, animals: g.animals, nextId: g.nextId,
     spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
     air: g.air, digMode: g.digMode, buildMode: g.buildMode, sandbox: g.sandbox,
     infinite: g.infinite, invincible: g.invincible, instantDig: g.instantDig, creative: g.creative, bombs: g.bombs,

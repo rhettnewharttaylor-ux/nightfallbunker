@@ -37,7 +37,13 @@ export const RECIPES: Recipe[] = [
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
 ];
 
-export type Zombie = { id: number; x: number; y: number; z: number; vy: number; hp: number; cd: number; breakT: number; ground: boolean; hurt: number; yaw: number };
+export type Zombie = { id: number; x: number; y: number; z: number; vy: number; hp: number; cd: number; breakT: number; ground: boolean; hurt: number; yaw: number; kind?: ZombieKind | undefined };
+export type ZombieKind = "walker" | "runner" | "brute";
+export const ZOMBIE_KINDS: Record<ZombieKind, { speed: number; hp: number; dmg: number; dig: number }> = {
+  walker: { speed: 1, hp: 1, dmg: 12, dig: 1 }, runner: { speed: 1.45, hp: 0.6, dmg: 8, dig: 0.7 }, brute: { speed: 0.7, hp: 2.2, dmg: 20, dig: 2 },
+};
+export type Animal = { id: number; kind: "deer" | "boar"; x: number; y: number; z: number; vy: number; ground: boolean; yaw: number; hp: number; turn: number; hurt: number };
+export const SPAWN_MIN = 20, SPAWN_MAX = 30;
 type Body = { x: number; y: number; z: number; vy: number; ground: boolean };
 
 export class Game {
@@ -51,6 +57,7 @@ export class Game {
   tools = { pick: false, sword: false };
   time = 20; day = 1; nightsSurvived = 0;
   zombies: Zombie[] = [];
+  animals: Animal[] = [];
   nextId = 1; spawnedThisNight = 0; spawnQuota = 0; spawnT = 0;
   keys = new Set<string>();
   mouseL = false;
@@ -119,7 +126,7 @@ export class Game {
     this.inv = { [PLANKS]: 6 };
     this.tools = { pick: false, sword: false };
     this.time = 12; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
-    this.zombies = []; this.spawnQuota = 0; this.spawnedThisNight = 0;
+    this.zombies = []; this.animals = []; this.spawnAnimals(); this.spawnQuota = 0; this.spawnedThisNight = 0;
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.keys.clear(); this.placeHeld = false; this.placeCd = 0; this.air = AIR_MAX; this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
@@ -198,7 +205,7 @@ export class Game {
   attackClick() {
     if (this.status !== "playing" || this.paused) return;
     const z = this.zombieInSight();
-    if (!z) return;
+    if (!z) { this.hitAnimal(); return; }
     const dmg = this.tools.sword ? 50 : 20;
     z.hp -= dmg; z.hurt = 0.2; this.events.push("hit");
     const [lx, , lz] = this.look();
@@ -207,6 +214,22 @@ export class Game {
       this.zombies = this.zombies.filter((q) => q !== z);
       this.kills++;
       if (Math.random() < 0.5) { this.add(ORE, 1); this.toast("Zombie dropped scrap ore"); }
+    }
+  }
+  private hitAnimal() {
+    const o = this.eye(), d = this.look();
+    const a = this.animals.find((q) => { const cx = q.x - o[0], cy = q.y + 0.5 - o[1], cz = q.z - o[2], t = cx * d[0] + cy * d[1] + cz * d[2]; return t > 0 && t < 3.6 && (cx - d[0] * t) ** 2 + (cy - d[1] * t) ** 2 + (cz - d[2] * t) ** 2 < 0.5; });
+    if (!a) return;
+    a.hp -= this.tools.sword ? 50 : 20; a.hurt = 0.2; a.turn = 0; a.yaw = Math.atan2(a.x - this.p.x, a.z - this.p.z); this.events.push("hit");
+    if (a.hp <= 0) { this.animals = this.animals.filter((q) => q !== a); this.add(BANDAGE, 1); this.add(LEAVES, 2); this.toast(`The ${a.kind} dropped a bandage and fiber`); }
+  }
+  spawnAnimals() {
+    const n = Math.round((W * D) / 700);
+    for (let i = 0; i < n; i++) {
+      const x = 3 + Math.random() * (W - 6), z = 3 + Math.random() * (D - 6), y = this.world.surface(Math.floor(x), Math.floor(z));
+      if (y <= SEA) continue;
+      const kind = Math.random() < 0.6 ? "deer" : "boar";
+      this.animals.push({ id: this.nextId++, kind, x, y, z, vy: 0, ground: false, yaw: Math.random() * 6.28, hp: kind === "deer" ? 30 : 50, turn: Math.random() * 3, hurt: 0 });
     }
   }
   zombieInSight() {
@@ -388,9 +411,13 @@ export class Game {
     for (const z of this.zombies) {
       z.cd -= dt; z.hurt = Math.max(0, z.hurt - dt);
       if (!this.isNight) z.hp -= 12 * dt; // sunlight burns
+      const k = ZOMBIE_KINDS[z.kind ?? "walker"];
       const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz) || 1;
-      z.yaw = Math.atan2(dx, dz);
-      const ux = dx / dist, uz = dz / dist;
+      // Far away zombies drift side to side; the weave fades as they close in.
+      const weave = Math.sin(this.time * 0.6 + z.id * 1.7) * 0.9 * Math.min(1, Math.max(0, (dist - 4) / 12));
+      const base = Math.atan2(dx, dz) + weave;
+      z.yaw = base;
+      const ux = Math.sin(base) * k.speed, uz = Math.cos(base) * k.speed;
       const close = dist < 0.9;
       const blocked = close ? false : this.move(z, ux * zs * dt, uz * zs * dt, dt, 0.3, 1.8, true);
       if (close) this.move(z, 0, 0, dt, 0.3, 1.8, true);
@@ -406,25 +433,41 @@ export class Game {
           const by = head ? fy + 1 : fy;
           const b = this.world.get(fx, by, fz);
           if (b !== AIR && b !== WATER && b !== LAVA && b !== SPIKES) {
-            z.breakT += dt;
+            z.breakT += dt * k.dig;
             if (z.breakT >= (BLOCKS[b]?.hp ?? 1)) { this.world.set(fx, by, fz, AIR); z.breakT = 0; this.events.push("crash"); }
           }
         }
       } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
       if (dist < 1.2 && Math.abs(p.y - z.y) < 1.6 && z.cd <= 0) {
-        p.health -= 12; z.cd = 1; this.events.push("hurt"); this.hurtFlash = 0.35;
+        p.health -= k.dmg; z.cd = 1; this.events.push("hurt"); this.hurtFlash = 0.35;
       }
     }
     this.zombies = this.zombies.filter((z) => z.hp > 0 && z.y > -5);
+    for (const a of this.animals) {
+      a.turn -= dt; a.hurt = Math.max(0, a.hurt - dt);
+      if (a.turn <= 0) { a.turn = 2 + Math.random() * 4; if (a.hurt <= 0) a.yaw += (Math.random() - 0.5) * 2.5; }
+      const sp = a.hurt > 0 ? 4 : a.turn % 3 < 1.2 ? 0 : 1.1;
+      const blocked = this.move(a, Math.sin(a.yaw) * sp * dt, Math.cos(a.yaw) * sp * dt, dt, 0.35, 1, true);
+      if (blocked && a.ground) { a.vy = JUMP * 0.9; a.yaw += 1.5; }
+    }
+    this.animals = this.animals.filter((a) => a.y > -5);
     if (this.invincible) p.health = 100;
     if (p.health <= 0) { p.health = 0; this.status = "dead"; }
   }
 
   spawnZombie() {
-    const edge = Math.floor(Math.random() * 4), t = 1 + Math.random() * (W - 3);
-    const x = edge === 0 ? 1.5 : edge === 1 ? W - 1.5 : t, z = edge === 2 ? 1.5 : edge === 3 ? D - 1.5 : t;
+    // Spawn out of reach: 20-30 blocks away, preferably behind the player.
+    let x = 1.5, z = 1.5;
+    for (let tries = 0; tries < 12; tries++) {
+      const behind = this.p.yaw + Math.PI + (Math.random() - 0.5) * (tries < 6 ? 2 : 6.28);
+      const r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
+      x = Math.min(this.world.w - 1.5, Math.max(1.5, this.p.x - Math.sin(behind) * r));
+      z = Math.min(this.world.d - 1.5, Math.max(1.5, this.p.z - Math.cos(behind) * r));
+      if (Math.hypot(x - this.p.x, z - this.p.z) >= SPAWN_MIN) break;
+    }
     const y = Math.max(SEA, this.world.surface(Math.floor(x), Math.floor(z)));
-    this.zombies.push({ id: this.nextId++, x, y, z, vy: 0, hp: 60 + this.day * 10, cd: 0, breakT: 0, ground: false, hurt: 0, yaw: 0 });
+    const roll = Math.random(), kind: ZombieKind = this.day >= 3 && roll < 0.15 ? "brute" : this.day >= 2 && roll < 0.4 ? "runner" : "walker";
+    this.zombies.push({ id: this.nextId++, x, y, z, vy: 0, hp: (60 + this.day * 10) * ZOMBIE_KINDS[kind].hp, cd: 0, breakT: 0, ground: false, hurt: 0, yaw: 0, kind });
     this.spawnedThisNight++; this.events.push("groan");
   }
 }

@@ -116,7 +116,12 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
       if (z) {
         g.position.set(z.x, z.y, z.z);
         g.rotation.y = z.yaw;
-        const s = 1 + (z.hurt > 0 ? 0.08 : 0);
+        const s = (z.kind === "brute" ? 1.35 : z.kind === "runner" ? 0.9 : 1) + (z.hurt > 0 ? 0.08 : 0);
+        const tint = z.kind === "brute" ? "#7a5a3c" : z.kind === "runner" ? "#8a9b5a" : "#5f8a4a";
+        for (const idx of [1, 2, 3]) { const m = (g.children[idx] as THREE.Mesh | undefined)?.material as THREE.MeshLambertMaterial | undefined; if (m) m.color.set(z.hurt > 0 ? "#d4553a" : tint); }
+        const stride = Math.sin(game.time * (z.kind === "runner" ? 14 : 8) + i) * 0.5;
+        const ll = g.children[7], rl = g.children[8];
+        if (ll) ll.rotation.x = stride; if (rl) rl.rotation.x = -stride;
         g.scale.set(s, s, s);
         const left = g.children[2], right = g.children[3];
         if (left) left.rotation.x = -Math.PI / 2 + Math.sin(game.time * 8 + i) * 0.15;
@@ -148,9 +153,20 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
           <mesh position={[0, 1.55, 0]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color="#5f8a4a" emissive="#1c2a10" /></mesh>
           <mesh position={[-0.37, 1.25, 0.25]} rotation={[-Math.PI / 2, 0, 0]}><boxGeometry args={[0.18, 0.6, 0.18]} /><meshLambertMaterial color="#5f8a4a" /></mesh>
           <mesh position={[0.37, 1.25, 0.25]} rotation={[-Math.PI / 2, 0, 0]}><boxGeometry args={[0.18, 0.6, 0.18]} /><meshLambertMaterial color="#5f8a4a" /></mesh>
-          <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.5, 0.6, 0.3]} /><meshLambertMaterial color="#2b2f3a" /></mesh>
+          <mesh position={[0, 0.62, 0]}><boxGeometry args={[0.5, 0.06, 0.3]} /><meshLambertMaterial color="#2b2f3a" /></mesh>
           <mesh position={[-0.1, 1.6, 0.23]}><boxGeometry args={[0.08, 0.06, 0.02]} /><meshBasicMaterial color="#ff4a2a" /></mesh>
           <mesh position={[0.1, 1.6, 0.23]}><boxGeometry args={[0.08, 0.06, 0.02]} /><meshBasicMaterial color="#ff4a2a" /></mesh>
+          <group position={[-0.13, 0.6, 0]}><mesh position={[0, -0.3, 0]}><boxGeometry args={[0.22, 0.6, 0.26]} /><meshLambertMaterial color="#2b2f3a" /></mesh></group>
+          <group position={[0.13, 0.6, 0]}><mesh position={[0, -0.3, 0]}><boxGeometry args={[0.22, 0.6, 0.26]} /><meshLambertMaterial color="#2b2f3a" /></mesh></group>
+          <mesh position={[0, 1.2, 0.17]}><boxGeometry args={[0.3, 0.2, 0.02]} /><meshLambertMaterial color="#6b3a2c" /></mesh>
+        </group>
+      ))}
+      {game.animals.map((a) => (
+        <group key={a.id} position={[a.x, a.y, a.z]} rotation={[0, a.yaw, 0]}>
+          <mesh position={[0, 0.65, 0]}><boxGeometry args={a.kind === "deer" ? [0.45, 0.45, 0.95] : [0.6, 0.5, 0.85]} /><meshLambertMaterial color={a.hurt > 0 ? "#d4553a" : a.kind === "deer" ? "#9a6b3f" : "#5a4636"} /></mesh>
+          <mesh position={[0, a.kind === "deer" ? 1.05 : 0.75, 0.55]}><boxGeometry args={[0.32, 0.32, 0.36]} /><meshLambertMaterial color={a.kind === "deer" ? "#a87a4c" : "#6b5444"} /></mesh>
+          {a.kind === "deer" && <mesh position={[0, 1.32, 0.5]}><boxGeometry args={[0.5, 0.18, 0.05]} /><meshLambertMaterial color="#e5d6b4" /></mesh>}
+          {[[-0.15, -0.3], [0.15, -0.3], [-0.15, 0.3], [0.15, 0.3]].map(([lx, lz], j) => <mesh key={j} position={[lx!, 0.2, lz!]}><boxGeometry args={[0.12, 0.42, 0.12]} /><meshLambertMaterial color="#3b2c20" /></mesh>)}
         </group>
       ))}
     </>
