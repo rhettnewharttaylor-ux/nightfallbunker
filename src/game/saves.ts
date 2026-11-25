@@ -5,11 +5,11 @@ import { H, MAP_SIZES } from "./world";
 const number = z.number().finite();
 const count = number.int().nonnegative().max(1e9);
 const position = { x: number, y: number, z: number };
-const bunker = z.object({ ...position, entrance: z.tuple([number, number, number]), hidden: z.boolean() });
+const bunker = z.object({ ...position, entrance: z.tuple([number, number, number]), hidden: z.boolean(), variant: z.enum(["entry", "store", "deep"]).optional(), vents: z.boolean().optional() });
 export const snapshotSchema = z.object({
-  version: z.literal(1), seed: number.int().nonnegative().max(0xffffffff), size: z.enum(["small", "medium", "large"]),
+  version: z.literal(1), seed: number.int().nonnegative().max(0xffffffff), size: z.enum(["small", "medium", "large", "huge", "colossal"]),
   dayLen: number.min(30).max(1000),
-  blocks: z.array(z.tuple([count.max(21), count.positive()])).max(128 * 128 * H),
+  blocks: z.array(z.tuple([count.max(26), count.positive()])).max(256 * 256 * H),
   bunkers: z.array(bunker).max(100),
   p: z.object({ ...position, vy: number, ground: z.boolean(), yaw: number, pitch: number, health: number.min(0).max(100) }),
   inv: z.record(z.string(), count), tools: z.object({ pick: z.boolean(), sword: z.boolean() }),
@@ -18,7 +18,7 @@ export const snapshotSchema = z.object({
   zombies: z.array(z.object({ ...position, id: count, vy: number, hp: number, cd: number, breakT: number, ground: z.boolean(), hurt: number, yaw: number })).max(200),
   nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
   air: number.min(0).max(10), digMode: z.enum(["tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
-  sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(),
+  sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(), creative: z.boolean().default(false),
   bombs: z.array(z.object({ ...position, fuse: number.min(0).max(3) })).max(1000),
 }).superRefine((s, ctx) => {
   const width = MAP_SIZES[s.size];
@@ -42,7 +42,7 @@ export function snapshotGame(g: Game): WorldSnapshot {
     kills: g.kills, selected: g.selected, hotbar: g.hotbar, zombies: g.zombies, nextId: g.nextId,
     spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
     air: g.air, digMode: g.digMode, buildMode: g.buildMode, sandbox: g.sandbox,
-    infinite: g.infinite, invincible: g.invincible, instantDig: g.instantDig, bombs: g.bombs,
+    infinite: g.infinite, invincible: g.invincible, instantDig: g.instantDig, creative: g.creative, bombs: g.bombs,
   });
 }
 

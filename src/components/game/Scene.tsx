@@ -1,3 +1,4 @@
+import type { GamePreferences } from "@/game/preferences";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -37,8 +38,13 @@ function makeTexture() {
 
 const DAY_SKY = new THREE.Color("#9cc7e8"), DUSK = new THREE.Color("#d98a5b"), NIGHT_SKY = new THREE.Color("#0b1020");
 
-export function Scene({ game, onReady }: { game: Game; onReady: () => void }) {
+export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => void; prefs?: GamePreferences }) {
   const { camera, scene } = useThree();
+  useEffect(() => {
+    if (!prefs) return;
+    const cam = camera as THREE.PerspectiveCamera; cam.fov = prefs.fov; cam.updateProjectionMatrix();
+    if (scene.fog) { (scene.fog as THREE.Fog).near = prefs.renderDistance * 0.4; (scene.fog as THREE.Fog).far = prefs.renderDistance; }
+  }, [prefs, camera, scene]);
   const meshRef = useRef<THREE.Mesh>(null);
   const waterGeo = useMemo(() => new THREE.BufferGeometry(), []);
   const waterMat = useRef<THREE.MeshPhongMaterial>(null);

@@ -1,6 +1,7 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, setMapSize, MAP_SIZES, type MapSize } from "./world";
-export type WorldSettings = { seed: string; size: MapSize; dayLen: number };
+import { poweredNetwork } from "./power";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, setMapSize, MAP_SIZES, type MapSize } from "./world";
+export type WorldSettings = { seed: string; size: MapSize; dayLen: number; creative?: boolean };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
 const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
@@ -8,7 +9,7 @@ const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DRO
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE];
 export const HOTBAR_SLOTS = 10;
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
@@ -26,6 +27,11 @@ export const RECIPES: Recipe[] = [
   { id: "blast", label: "Blast door", out: BLAST_DOOR, qty: 1, cost: [[STEEL, 4], [ORE, 2]], hint: "Two blocks tall. Triple a bunker door's strength." },
   { id: "concrete", label: "Reinforced concrete ×4", out: CONCRETE, qty: 4, cost: [[STONE, 4], [ORE, 1]], hint: "Heavy-duty bunker walls and ceilings." },
   { id: "bomb", label: "Clearing bomb", out: BOMB, qty: 1, cost: [[ORE, 6], [STONE, 4]], hint: "Excavates a 4-block radius after a 3-second fuse." },
+  { id: "generator", label: "Generator", out: GENERATOR, qty: 1, cost: [[STEEL, 2], [ORE, 3]], hint: "Powers touching wire and electric parts." },
+  { id: "wire", label: "Copper wire ×6", out: WIRE, qty: 6, cost: [[ORE, 1]], hint: "Connect a generator to powered parts." },
+  { id: "plight", label: "Powered light ×2", out: POWER_LAMP, qty: 2, cost: [[ORE, 1], [STONE, 1]], hint: "Bright when connected to power." },
+  { id: "pdoor", label: "Powered door", out: POWER_DOOR, qty: 1, cost: [[STEEL, 3], [ORE, 2]], hint: "Opens for you only while powered. Zombies can never pass." },
+  { id: "fence", label: "Shock fence ×2", out: SHOCK_FENCE, qty: 2, cost: [[ORE, 2], [STEEL, 1]], hint: "Powered fences zap zombies standing in them." },
   { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
   { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
@@ -83,6 +89,9 @@ export class Game {
   digMode: "tunnel" | "room" = "tunnel";
   buildMode: "single" | "wall" | "floor" = "single";
   sandbox = false;
+  creative = false;
+  powered = new Set<string>();
+  powerT = 0;
   infinite = false;
   invincible = false;
   instantDig = false;
@@ -100,7 +109,7 @@ export class Game {
   setSun(night: boolean) { if (this.sandbox) this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12); }
   clearHorde() { if (this.sandbox) this.zombies = []; }
 
-  start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number } = {}) {
+  start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number; creative?: boolean } = {}) {
     setMapSize(MAP_SIZES[opts.size ?? "small"]);
     this.dayLen = opts.dayLen ?? DAY_LEN; this.nightLen = Math.round(this.dayLen * (NIGHT_LEN / DAY_LEN));
     const n = typeof seed === "number" ? seed : /^\d+$/.test(seed.trim()) ? Number(seed) : [...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) >>> 0;
@@ -116,6 +125,8 @@ export class Game {
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
     this.selected = 0; this.hotbar = HOTBAR.slice(0, HOTBAR_SLOTS); this.bombs = []; this.blastFlash = 0;
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
+    this.creative = !!opts.creative; this.powered = new Set(); this.powerT = 0;
+    if (this.creative) { this.sandbox = true; this.infinite = true; this.invincible = true; this.instantDig = true; }
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
   }
 
@@ -245,6 +256,12 @@ export class Game {
     this.add(item, -(item === BLAST_DOOR ? 1 : cells.length));
   }
 
+  /** Recomputes which electric parts touch a running generator. */
+  updatePower() {
+    this.powered = poweredNetwork(this.world, new Set());
+    this.world.poweredDoors = new Set([...this.powered].filter((k) => { const [x, y, z] = k.split(",").map(Number); return this.world.get(x!, y!, z!) === POWER_DOOR; }));
+  }
+
   /** A wall opening at body height must clear both feet and head to be walkable. */
   private miningBlocks() {
     if (!this.target) return [];
@@ -277,6 +294,8 @@ export class Game {
     this.time += dt;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     this.blastFlash = Math.max(0, this.blastFlash - dt);
+    this.powerT -= dt;
+    if (this.powerT <= 0) { this.powerT = 0.25; this.updatePower(); }
     for (const bomb of this.bombs) {
       bomb.fuse -= dt;
       if (bomb.fuse > 0) continue;
@@ -377,6 +396,7 @@ export class Game {
       if (close) this.move(z, 0, 0, dt, 0.3, 1.8, true);
       const zf = this.world.get(Math.floor(z.x), Math.floor(z.y + 0.1), Math.floor(z.z));
       if (zf === SPIKES) { z.hp -= 30 * dt; z.hurt = 0.1; }
+      if (zf === SHOCK_FENCE && this.powered.has(`${Math.floor(z.x)},${Math.floor(z.y + 0.1)},${Math.floor(z.z)}`)) { z.hp -= 45 * dt; z.hurt = 0.1; }
       if (zf === LAVA) z.hp -= 60 * dt;
       if (blocked && z.ground) {
         const fx = Math.floor(z.x + ux * 0.6), fz = Math.floor(z.z + uz * 0.6), fy = Math.floor(z.y + 0.01);

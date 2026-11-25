@@ -60,7 +60,7 @@ export class World {
   data = new Uint8Array(W * D * H);
   w = W; d = D;
   version = 0;
-  bunkers: { x: number; y: number; z: number; entrance: [number, number, number]; hidden: boolean; variant?: "entry" | "store" | "deep"; vents?: boolean }[] = [];
+  bunkers: { x: number; y: number; z: number; entrance: [number, number, number]; hidden: boolean; variant?: "entry" | "store" | "deep" | undefined; vents?: boolean | undefined }[] = [];
   poweredDoors = new Set<string>();
   idx(x: number, y: number, z: number) { return x + z * this.w + y * this.w * this.d; }
   inBounds(x: number, y: number, z: number) { return x >= 0 && z >= 0 && y >= 0 && x < this.w && z < this.d && y < H; }

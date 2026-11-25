@@ -5,6 +5,8 @@ import { TouchControls } from "./TouchControls";
 import { Inventory } from "./Inventory";
 import { AccountWorlds } from "./AccountWorlds";
 import { useWorldManager } from "./useWorldManager";
+import { Preferences } from "./GamePreferences";
+import { defaultPreferences, preferencesSchema, type GamePreferences } from "@/game/preferences";
 import { useAccount } from "@/components/auth/AccountProvider";
 import { unlockAudio } from "./audio";
 import { Game, HOTBAR_SLOTS, RECIPES, itemName, BANDAGE, BOMB, type WorldSettings } from "@/game/sim";
@@ -38,7 +40,11 @@ export default function GameApp() {
   const [menuView, setMenuView] = useState<"main" | "help" | "settings">("main");
   const [showLabel, setShowLabel] = useState(true);
   const [label, setLabel] = useState<{ sel: number; at: number }>({ sel: -1, at: 0 });
-  const [settings, setSettings] = useState<WorldSettings>({ seed: "", size: "small", dayLen: 140 });
+  const [settings, setSettings] = useState<WorldSettings>({ seed: "", size: "small", dayLen: 140, creative: false });
+  const [prefs, setPrefs] = useState<GamePreferences>(defaultPreferences);
+  const prefsRef = useRef(prefs); prefsRef.current = prefs;
+  useEffect(() => { try { setPrefs(preferencesSchema.parse(JSON.parse(localStorage.getItem("nightfall-prefs") || "{}"))); } catch { /* keep defaults */ } }, []);
+  const changePrefs = (v: GamePreferences) => { setPrefs(v); localStorage.setItem("nightfall-prefs", JSON.stringify(v)); };
 
   useEffect(() => {
     setTouch(window.matchMedia("(pointer: coarse)").matches);
@@ -116,8 +122,9 @@ export default function GameApp() {
     const mm = (e: MouseEvent) => {
       // Without mouse capture (e.g. inside the editor preview), drag with any button to look.
       if (!document.pointerLockElement && !(e.buttons && game.status === "playing" && !game.paused)) return;
-      game.p.yaw -= e.movementX * 0.0022;
-      game.p.pitch = Math.max(-1.5, Math.min(1.5, game.p.pitch - e.movementY * 0.0022));
+      const k = 0.0022 * prefsRef.current.sensitivity, inv = prefsRef.current.invertLook ? -1 : 1;
+      game.p.yaw -= e.movementX * k;
+      game.p.pitch = Math.max(-1.5, Math.min(1.5, game.p.pitch - e.movementY * k * inv));
     };
     const wheel = (e: WheelEvent) => {
       if (!document.pointerLockElement) return;
@@ -177,8 +184,8 @@ export default function GameApp() {
   return (
     <div ref={wrap} className="relative h-screen w-screen select-none overflow-hidden bg-background font-body text-foreground"
       onMouseDown={onMouseDown} onContextMenu={(e) => e.preventDefault()}>
-      <Canvas camera={{ fov: 75, near: 0.05, far: 120 }} dpr={[1, 1.5]}>
-        <Scene game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
+      <Canvas camera={{ fov: prefs.fov, near: 0.05, far: 120 }} dpr={prefs.quality === "eco" ? 0.75 : prefs.quality === "high" ? [1, 1.5] : [1, 1.25]}>
+        <Scene prefs={prefs} game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
       </Canvas>
 
       {game.blastFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-primary/30" />}
@@ -281,7 +288,8 @@ export default function GameApp() {
               <li>Watch your health and breath underwater. Long falls hurt. Bandages heal ({touch ? "Heal" : "H"}).</li>
               <li>Hidden bunkers are buried around the map — look for vents poking out of the ground.</li>
             </ol>}
-            {menuView === "settings" && <div className="mt-4 space-y-3 text-left text-xs text-hud-ink/80">
+            {menuView === "settings" && <div className="mt-4 max-h-[60vh] space-y-3 overflow-y-auto text-left text-xs text-hud-ink/80">
+              <Preferences value={prefs} change={changePrefs} />
               <label className="flex items-center justify-between gap-3"><span>Show item name when switching</span><input type="checkbox" checked={showLabel} onChange={(e) => toggleLabel(e.target.checked)} /></label>
               <label className="flex items-center justify-between gap-2">Day length (this run)
                 <select className="bg-hud-track px-2 py-1" value={game.dayLen} onChange={(e) => { const d = Number(e.target.value); game.dayLen = d; game.nightLen = Math.round(d * 4 / 7); setSettings((s) => ({ ...s, dayLen: d })); }}>
@@ -380,7 +388,7 @@ export default function GameApp() {
               </label>
               <label>Map size
                 <select className="mt-1 w-full bg-hud-track px-2 py-1.5" value={settings.size} onChange={(e) => setSettings((s) => ({ ...s, size: e.target.value as WorldSettings["size"] }))}>
-                  <option value="small">Small 64</option><option value="medium">Medium 96</option><option value="large">Large 128</option>
+                  <option value="small">Small 64</option><option value="medium">Medium 96</option><option value="large">Large 128</option><option value="huge">Huge 192</option><option value="colossal">Colossal 256</option>
                 </select>
               </label>
               <label>Day length
@@ -388,6 +396,7 @@ export default function GameApp() {
                   <option value={70}>Short</option><option value={140}>Normal</option><option value={280}>Long</option>
                 </select>
               </label>
+              <label className="col-span-3 flex items-center gap-2"><input type="checkbox" checked={!!settings.creative} onChange={(e) => setSettings((s) => ({ ...s, creative: e.target.checked }))} />Creative mode (unlimited blocks, no damage, instant digging)</label>
             </div>
             {best > 0 && <p className="mt-3 text-xs text-hud-ink/60">Best: {best} nights</p>}
             <p className="mt-2 text-[11px] text-hud-ink/50">{touch ? "Drag to look, stick to move, buttons to mine and build." : "Keyboard only works fine — the mouse is optional."}</p>

@@ -1,7 +1,7 @@
 # Roadmap
-- [ ] Next 6: useful settings, expanded Codes, Creative mode, and locked world settings
+- [x] Next 6: useful settings, expanded Codes, Creative mode, and locked world settings
 - [ ] Next 7: huge/colossal worlds and rarer, deeper, varied bunkers with clear vent airspace
-- [ ] Next 4: generators, wiring, powered lights/doors, and shock fences
+- [x] Next 4: generators, wiring, powered lights/doors, and shock fences
 - [x] Priority: accounts with Google/Apple, display-name profiles, and persistent world saves
 - [ ] Improve digging and building with room, wall, and floor tools
 - [ ] Add richer block, water, tree, and shrub visuals and hidden bunkers
@@ -30,8 +30,8 @@
 - [ ] Verify instant Esc pause menu; settings/How to Play/Codes menu redesign
 - [ ] Finish and verify 10-slot hotbar and F-key/tablet inventory; move keyboard mining to G
 - [ ] Zombies spawn far away and wander instead of beelining
-- [ ] Electricity: generator, wiring, lights, powered doors, shock fences
+- [x] Electricity: generator, wiring, lights, powered doors, shock fences
 - [ ] Performance tuning for older devices; more settings
-- [ ] Creative mode, huge/colossal worlds, locked world settings
+- [x] Creative mode, huge/colossal worlds, locked world settings
 - [ ] Rarer, deeper bunker variants with clear vent airspace
 - [ ] Better zombies, new hostile mobs, passive animals
