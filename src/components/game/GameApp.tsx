@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Scene } from "./Scene";
 import { TouchControls } from "./TouchControls";
+import { BunkerMap } from "./BunkerMap";
 import { Inventory } from "./Inventory";
 import { AccountWorlds } from "./AccountWorlds";
 import { useWorldManager } from "./useWorldManager";
@@ -37,7 +38,7 @@ export default function GameApp() {
   const [menu, setMenu] = useState(false);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [menuView, setMenuView] = useState<"main" | "help" | "settings">("main");
+  const [menuView, setMenuView] = useState<"main" | "help" | "settings" | "map">("main");
   const [showLabel, setShowLabel] = useState(true);
   const [label, setLabel] = useState<{ sel: number; at: number }>({ sel: -1, at: 0 });
   const [settings, setSettings] = useState<WorldSettings>({ seed: "", size: "small", dayLen: 140, creative: false });
@@ -270,12 +271,13 @@ export default function GameApp() {
       {playing && menu && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-overlay/70" onMouseDown={(e) => e.stopPropagation()}>
           <div className="hud-panel w-[min(480px,92vw)] max-h-[90dvh] overflow-y-auto !p-6 text-center">
-            <h2 className="font-display text-2xl">{menuView === "main" ? "Paused" : menuView === "help" ? "How to play" : "Settings"}</h2>
+            <h2 className="font-display text-2xl">{menuView === "main" ? "Paused" : menuView === "help" ? "How to play" : menuView === "map" ? "Map" : "Settings"}</h2>
             <div className="mt-2 text-xs text-hud-ink/70">Seed {game.seed} · {game.world.w}×{game.world.d}</div>
             {menuView === "main" && <div className="mt-5 grid gap-2">
               <Button className="btn-primary w-full !py-2.5" onClick={resume}>Resume (Esc)</Button>
               <Button className="btn-ghost w-full" onClick={() => setMenuView("help")}>How to play</Button>
               <Button className="btn-ghost w-full" onClick={() => setMenuView("settings")}>Settings</Button>
+              <Button className="btn-ghost w-full" onClick={() => setMenuView("map")}>Map</Button>
               <Button className="btn-ghost w-full" onClick={openInventory}>Inventory (F)</Button>
               <Button className="btn-ghost w-full" onClick={openAccount}>Your worlds</Button>
               <Button className="btn-ghost w-full" disabled={manager.pending} onClick={() => void quit()}>{user ? "Save & quit to title" : "Quit to title"}</Button>
@@ -288,6 +290,7 @@ export default function GameApp() {
               <li>Watch your health and breath underwater. Long falls hurt. Bandages heal ({touch ? "Heal" : "H"}).</li>
               <li>Hidden bunkers are buried around the map — look for vents poking out of the ground.</li>
             </ol>}
+            {menuView === "map" && <BunkerMap game={game} />}
             {menuView === "settings" && <div className="mt-4 max-h-[60vh] space-y-3 overflow-y-auto text-left text-xs text-hud-ink/80">
               <Preferences value={prefs} change={changePrefs} />
               <label className="flex items-center justify-between gap-3"><span>Show item name when switching</span><input type="checkbox" checked={showLabel} onChange={(e) => toggleLabel(e.target.checked)} /></label>
