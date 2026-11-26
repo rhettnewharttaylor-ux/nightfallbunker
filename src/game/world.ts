@@ -175,6 +175,13 @@ export class World {
     }
     this.set(hx + 1, floor + 3, hz + 1, LAMP);
     this.set(hx + 6, floor + 3, hz + 6, LAMP);
+    if (variant === "deep") {
+      // Pre-wired emergency power: generator feeds a ceiling light run.
+      this.set(hx + 1, floor + 1, hz + 6, GENERATOR); this.set(hx + 1, floor + 2, hz + 6, WIRE);
+      for (let x = hx + 2; x < hx + 6; x++) this.set(x, floor + 3, hz + 6, WIRE);
+      this.set(hx + 1, floor + 3, hz + 6, POWER_LAMP); this.set(hx + 6, floor + 3, hz + 6, POWER_LAMP);
+      for (let x = hx + 4; x <= hx + 6; x++) this.set(x, floor + 1, hz + 1, STEEL);
+    }
     if (variant === "store") {
       for (let x = hx + 2; x <= hx + 5; x++) this.set(x, floor + 1, hz + 5, STEEL);
     }

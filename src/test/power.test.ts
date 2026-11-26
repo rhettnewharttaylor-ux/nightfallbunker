@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Game } from "@/game/sim";
-import { AIR, GENERATOR, POWER_DOOR, WIRE } from "@/game/world";
+import { AIR, GENERATOR, POWER_DOOR, POWER_LAMP, WIRE } from "@/game/world";
+import { poweredNetwork, powerKey } from "@/game/power";
 
 describe("electricity", () => {
   it("opens a powered door only when wired to a generator", () => {
@@ -16,5 +17,12 @@ describe("electricity", () => {
     const g = new Game(); g.start(5, { creative: true });
     expect(g.infinite && g.invincible && g.instantDig).toBe(true);
     const n = new Game(); n.start(5); expect(n.invincible).toBe(false);
+  });
+  it("deep bunkers come with working emergency lights", () => {
+    const g = new Game(); g.start(5);
+    const b = g.world.bunkers.find((x) => x.variant === "deep"); expect(b).toBeDefined(); if (!b) return;
+    const floor = b.y - 1;
+    expect(g.world.get(b.x + 6, floor + 3, b.z + 6)).toBe(POWER_LAMP);
+    expect(poweredNetwork(g.world, new Set()).has(powerKey(b.x + 6, floor + 3, b.z + 6))).toBe(true);
   });
 });
