@@ -3,10 +3,11 @@
 - [x] Next 7: huge/colossal worlds and rarer, deeper, varied bunkers with clear vent airspace
 - [x] Next 4: generators, wiring, powered lights/doors, and shock fences
 - [x] Priority: accounts with Google/Apple, display-name profiles, and persistent world saves
-- [ ] Improve digging and building with room, wall, and floor tools
+- [x] Improve digging and building with room, wall, and floor tools
 - [x] Bunker map (rare ones with code 3141)
 - [x] Tidy touch buttons (no overlap)
-- [ ] Add richer block, water, tree, and shrub visuals and hidden bunkers
+- [x] Richer block textures (grass, soil, planks, brick)
+- [x] Craft and Heal above Mine and Place; touch dig/build mode buttons
 - [ ] Add a 3141 sandbox cheats panel (local game only, not account administration)
 - [ ] Add craftable mass-clearing bombs
 - [ ] Verify the expanded game on desktop and small screens

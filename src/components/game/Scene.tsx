@@ -8,16 +8,16 @@ import { playEvent } from "./audio";
 
 function makeTexture() {
   const c = document.createElement("canvas");
-  c.width = 128; c.height = 16;
+  c.width = 192; c.height = 16;
   const g = c.getContext("2d");
   if (!g) return new THREE.Texture();
-  for (let x = 0; x < 128; x++) for (let y = 0; y < 16; y++) {
+  for (let x = 0; x < 192; x++) for (let y = 0; y < 16; y++) {
     const v = 200 + Math.floor(Math.random() * 55);
     g.fillStyle = `rgb(${v},${v},${v})`;
     g.fillRect(x, y, 1, 1);
   }
   g.fillStyle = "rgba(0,0,0,0.18)";
-  for (let tile = 0; tile < 8; tile++) { g.fillRect(tile * 16, 15, 16, 1); g.fillRect(tile * 16 + 15, 0, 1, 16); }
+  for (let tile = 0; tile < 12; tile++) { g.fillRect(tile * 16, 15, 16, 1); g.fillRect(tile * 16 + 15, 0, 1, 16); }
   // Grilles, door braces, and panel seams share a compact voxel texture atlas.
   g.fillStyle = "rgba(0,0,0,0.72)";
   for (let y = 3; y <= 12; y += 3) g.fillRect(19, y, 10, 2);
@@ -30,6 +30,14 @@ function makeTexture() {
   for (let x = 96; x < 112; x++) { g.fillRect(x, (x * 7) % 16, 1, 2); }
   g.fillStyle = "rgba(255,255,255,0.36)";
   for (let y = 3; y < 16; y += 5) g.fillRect(113, y, 12, 1);
+  // Grass blades, soil speckles, plank boards, brick mortar.
+  g.fillStyle = "rgba(0,0,0,0.3)";
+  for (let x = 128; x < 144; x += 2) g.fillRect(x, (x * 5) % 7 + 2, 1, 4);
+  for (let i = 0; i < 26; i++) g.fillRect(144 + ((i * 7) % 16), (i * 11) % 16, 1, 1);
+  g.fillRect(160, 4, 16, 1); g.fillRect(160, 9, 16, 1); g.fillRect(160, 14, 16, 1); g.fillRect(166, 0, 1, 4); g.fillRect(171, 5, 1, 4);
+  g.fillStyle = "rgba(255,255,255,0.4)";
+  for (const y of [3, 7, 11, 15]) g.fillRect(176, y, 16, 1);
+  for (let y = 0; y < 16; y += 4) g.fillRect(176 + (y % 8 ? 4 : 11), y, 1, 3);
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;

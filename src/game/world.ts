@@ -236,8 +236,8 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
         nor.push(f.n[0], f.n[1], f.n[2]);
         col.push(c[0] * s, c[1] * s, c[2] * s);
       }
-      const tile = b === VENT || b === GENERATOR || b === SHOCK_FENCE ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : 0;
-      uv.push(tile / 8, 0, tile / 8, 1, (tile + 1) / 8, 1, (tile + 1) / 8, 0);
+      const tile = b === VENT || b === GENERATOR || b === SHOCK_FENCE ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
+      uv.push(tile / 12, 0, tile / 12, 1, (tile + 1) / 12, 1, (tile + 1) / 12, 0);
       ind.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
     }
   }
