@@ -50,7 +50,7 @@ export function TouchControls({ game, onCraft }: { game: Game; onCraft: () => vo
         <button className="touch-btn" {...hold(() => { game.jumpHeld = true; }, () => { game.jumpHeld = false; })}>Jump</button>
         <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.selected = (game.selected + 1) % HOTBAR.length; }}>Next</button>
       </div>
-      <div className="absolute right-4 top-28 flex flex-col gap-2">
+      <div className="absolute right-4 top-44 flex flex-col gap-2">
         <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); onCraft(); }}>Craft</button>
         <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.useBandage(); }}>Heal</button>
       </div>

@@ -318,9 +318,9 @@ export default function GameApp() {
       )}
 
       {playing && touch && !menu && !account && !inventory && (
-        <div className="absolute right-3 top-28 z-30 flex flex-col gap-2" onMouseDown={(e) => e.stopPropagation()}>
-          <Button className="touch-btn !h-10 !w-20 text-xs" onClick={() => { game.clearInput(); setCrafting(false); setMenuView("main"); setMenu(true); game.paused = true; }}>Menu</Button>
-          <Button className="touch-btn !h-10 !w-20 text-xs" onClick={openInventory}>Inventory</Button>
+        <div className="absolute right-4 top-28 z-30 flex gap-2" onMouseDown={(e) => e.stopPropagation()}>
+          <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onClick={() => { game.clearInput(); setCrafting(false); setMenuView("main"); setMenu(true); game.paused = true; }}>Menu</Button>
+          <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onClick={openInventory}>Inventory</Button>
         </div>
       )}
 

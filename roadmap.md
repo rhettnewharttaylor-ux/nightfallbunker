@@ -5,6 +5,7 @@
 - [x] Priority: accounts with Google/Apple, display-name profiles, and persistent world saves
 - [ ] Improve digging and building with room, wall, and floor tools
 - [x] Bunker map (rare ones with code 3141)
+- [x] Tidy touch buttons (no overlap)
 - [ ] Add richer block, water, tree, and shrub visuals and hidden bunkers
 - [ ] Add a 3141 sandbox cheats panel (local game only, not account administration)
 - [ ] Add craftable mass-clearing bombs
