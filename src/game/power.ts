@@ -1,6 +1,6 @@
-import { GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, type World } from "./world";
+import { GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, type World } from "./world";
 
-export const POWER_PARTS = new Set([GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE]);
+export const POWER_PARTS = new Set([GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET]);
 export const powerKey = (x: number, y: number, z: number) => `${x},${y},${z}`;
 export function poweredNetwork(world: World, disabled: Set<string>) {
   const powered = new Set<string>();

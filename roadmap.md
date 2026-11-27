@@ -1,4 +1,8 @@
 # Roadmap
+- [ ] Bunker defense: escalating hordes and dusk siren
+- [ ] Bunker defense: powered sentry turrets
+- [ ] Bunker defense: wooden/steel barricades and firing slits
+- [ ] Bunker defense: safe enclosed bunker bed
 - [x] Make lava mineable and collectable for inventory and placement
 - [x] Make water mineable and collectable for inventory and placement
 - [x] Next 6: useful settings, expanded Codes, Creative mode, and locked world settings

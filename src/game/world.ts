@@ -10,6 +10,7 @@ export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANK
 export const VENT = 18, BLAST_DOOR = 19, CONCRETE = 20;
 export const SHRUB = 21;
 export const GENERATOR = 22, WIRE = 23, POWER_LAMP = 24, POWER_DOOR = 25, SHOCK_FENCE = 26;
+export const TURRET = 27, WOOD_BARRICADE = 28, STEEL_BARRICADE = 29, BED = 30;
 /** Blocks you can walk through. */
 export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE]);
 /** Blocks the crosshair passes through. */
@@ -42,6 +43,10 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [POWER_DOOR]: { name: "Powered door", color: [0.32, 0.6, 0.62], hardness: 4, hp: 70 },
   [SHOCK_FENCE]: { name: "Shock fence", color: [0.5, 0.72, 0.8], hardness: 1.5, hp: 22 },
   [SHRUB]: { name: "Shrub", color: [0.38, 0.5, 0.23], hardness: 0.2, hp: 1 },
+  [TURRET]: { name: "Sentry turret", color: [0.42, 0.53, 0.48], hardness: 3, hp: 35 },
+  [WOOD_BARRICADE]: { name: "Wood barricade", color: [0.66, 0.48, 0.29], hardness: 1, hp: 12 },
+  [STEEL_BARRICADE]: { name: "Steel barricade", color: [0.54, 0.65, 0.67], hardness: 3, hp: 42 },
+  [BED]: { name: "Bunker cot", color: [0.38, 0.52, 0.39], hardness: 0.8, hp: 5 },
 };
 
 function hash(x: number, z: number, seed: number) {
@@ -217,6 +222,7 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
     if (!b || (layer === "water" ? b !== WATER : b === WATER)) continue;
     const block = BLOCKS[b];
     if (!block) continue;
+    if ([TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED].includes(b)) continue;
     const base = block.color;
     const tint = b === LAMP || b === LAVA ? 1.15 : 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
