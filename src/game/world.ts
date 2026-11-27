@@ -11,7 +11,7 @@ export const VENT = 18, BLAST_DOOR = 19, CONCRETE = 20;
 export const SHRUB = 21;
 export const GENERATOR = 22, WIRE = 23, POWER_LAMP = 24, POWER_DOOR = 25, SHOCK_FENCE = 26;
 /** Blocks you can walk through. */
-export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, WIRE, SHOCK_FENCE]);
+export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE]);
 /** Blocks the crosshair passes through. */
 export const FLUID = new Set([WATER, LAVA]);
 
@@ -36,7 +36,7 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [VENT]: { name: "Air vent", color: [0.64, 0.76, 0.72], hardness: 2, hp: 25 },
   [BLAST_DOOR]: { name: "Blast door", color: [0.74, 0.78, 0.8], hardness: 5, hp: 90 },
   [CONCRETE]: { name: "Reinforced concrete", color: [0.64, 0.65, 0.6], hardness: 3, hp: 36 },
-  [GENERATOR]: { name: "Generator", color: [0.3, 0.55, 0.45], hardness: 2, hp: 24 },
+  [GENERATOR]: { name: "Generator", color: [0.85, 0.6, 0.18], hardness: 2, hp: 24 },
   [WIRE]: { name: "Copper wire", color: [0.9, 0.46, 0.24], hardness: 0.2, hp: 2 },
   [POWER_LAMP]: { name: "Powered light", color: [0.75, 0.94, 0.88], hardness: 0.5, hp: 5 },
   [POWER_DOOR]: { name: "Powered door", color: [0.32, 0.6, 0.62], hardness: 4, hp: 70 },
@@ -227,7 +227,7 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
       let s = f.shade * tint;
       let c = base;
       if (b === GRASS && f.n[1] !== 1) c = f.n[1] === -1 ? (BLOCKS[DIRT]?.color ?? base) : [0.5, 0.45, 0.26];
-      const top = (b === WATER || b === LAVA) && w.get(x, y + 1, z) === AIR ? 0.12 : b === SPIKES ? 0.55 : b === WIRE ? 0.88 : 0;
+      const top = (b === WATER || b === LAVA) && w.get(x, y + 1, z) === AIR ? 0.12 : b === SPIKES ? 0.55 : 0;
       for (let k = 0; k < 4; k++) {
         const cc = f.c[k]; if (!cc) continue;
         const inset = b === SHRUB ? 0.14 : b === LADDER ? 0.08 : 0;
@@ -236,8 +236,8 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
         nor.push(f.n[0], f.n[1], f.n[2]);
         col.push(c[0] * s, c[1] * s, c[2] * s);
       }
-      const tile = b === VENT || b === GENERATOR || b === SHOCK_FENCE ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
-      uv.push(tile / 12, 0, tile / 12, 1, (tile + 1) / 12, 1, (tile + 1) / 12, 0);
+      const tile = b === GENERATOR ? 12 : b === SHOCK_FENCE ? 13 : b === WIRE ? 14 : b === VENT ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
+      uv.push(tile / 15, 0, tile / 15, 1, (tile + 1) / 15, 1, (tile + 1) / 15, 0);
       ind.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
     }
   }
