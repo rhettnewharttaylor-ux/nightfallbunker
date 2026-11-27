@@ -25,7 +25,7 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [BRICK]: { name: "Brick", color: [0.66, 0.3, 0.24], hardness: 2.4, hp: 9 },
   [ORE]: { name: "Scrap ore", color: [0.62, 0.55, 0.45], hardness: 2, hp: 6 },
   [STEEL]: { name: "Steel plate", color: [0.62, 0.68, 0.74], hardness: 4, hp: 22 },
-  [WATER]: { name: "Water", color: [0.2, 0.42, 0.75], hardness: 99, hp: 99 },
+  [WATER]: { name: "Water", color: [0.2, 0.42, 0.75], hardness: 0.5, hp: 99 },
   [LAVA]: { name: "Lava", color: [1.0, 0.45, 0.08], hardness: 99, hp: 99 },
   [SAND]: { name: "Sand", color: [0.86, 0.8, 0.56], hardness: 0.5, hp: 1.2 },
   [DOOR]: { name: "Bunker door", color: [0.35, 0.4, 0.45], hardness: 3, hp: 30 },
@@ -244,7 +244,7 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
   return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), uv: new Float32Array(uv), ind: new Uint32Array(ind) };
 }
 
-export function raycast(w: World, o: [number, number, number], d: [number, number, number], max: number) {
+export function raycast(w: World, o: [number, number, number], d: [number, number, number], max: number, includeWater = false) {
   let x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
   const sx = Math.sign(d[0]), sy = Math.sign(d[1]), sz = Math.sign(d[2]);
   const tdx = Math.abs(1 / d[0]), tdy = Math.abs(1 / d[1]), tdz = Math.abs(1 / d[2]);
@@ -254,7 +254,7 @@ export function raycast(w: World, o: [number, number, number], d: [number, numbe
   let n: [number, number, number] = [0, 0, 0];
   let t = 0;
   while (t <= max) {
-    if (!PASSABLE.has(w.get(x, y, z)) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB) return { x, y, z, n, dist: t };
+    if (!PASSABLE.has(w.get(x, y, z)) || (includeWater && w.get(x, y, z) === WATER) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB) return { x, y, z, n, dist: t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }

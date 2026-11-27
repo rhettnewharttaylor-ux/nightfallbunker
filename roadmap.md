@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Make water mineable and collectable for inventory and placement
 - [x] Next 6: useful settings, expanded Codes, Creative mode, and locked world settings
 - [x] Next 7: huge/colossal worlds and rarer, deeper, varied bunkers with clear vent airspace
 - [x] Next 4: generators, wiring, powered lights/doors, and shock fences

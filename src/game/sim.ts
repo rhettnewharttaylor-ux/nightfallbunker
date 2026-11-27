@@ -9,7 +9,7 @@ const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DRO
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, WATER];
 export const HOTBAR_SLOTS = 10;
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
@@ -290,6 +290,8 @@ export class Game {
     if (!this.target) return [];
     const { x, y, z, n } = this.target;
     const blocks = [{ x, y, z }];
+    // Collect water one cell at a time without digging the nearby shore.
+    if (this.world.get(x, y, z) === WATER) return blocks;
     const feet = Math.floor(this.p.y + 0.01);
     if (this.digMode === "room" && n[1] === 0) {
       const room: { x: number; y: number; z: number }[] = [];
@@ -385,7 +387,7 @@ export class Game {
     if (!this.isNight && p.health < 100) p.health = Math.min(100, p.health + dt * 1.5);
 
     // Target + mining
-    const hit = raycast(this.world, this.eye(), this.look(), REACH);
+    const hit = raycast(this.world, this.eye(), this.look(), REACH, true);
     this.target = hit ? { x: hit.x, y: hit.y, z: hit.z, n: hit.n } : null;
     if (this.mouseL && this.target && !this.zombieInSight()) {
       const blocks = this.miningBlocks();
