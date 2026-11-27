@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Game, HOTBAR } from "@/game/sim";
-import { AIR, STONE, WATER, LADDER, DIRT } from "@/game/world";
+import { AIR, STONE, WATER, LAVA, LADDER, DIRT } from "@/game/world";
 
 const flat = () => {
   const g = new Game(); g.start(7);
@@ -11,6 +11,21 @@ const flat = () => {
 const run = (g: Game, s: number) => { for (let i = 0; i < s * 60; i++) g.step(1 / 60); };
 
 describe("survival mechanics", () => {
+  it("mining lava collects one block for placement without removing adjacent lava or stone", () => {
+    const g = flat(); g.p.y = 11; g.p.yaw = 0; g.p.pitch = 0;
+    g.world.set(32, 12, 31, LAVA); g.world.set(32, 11, 31, LAVA);
+    g.world.set(32, 12, 30, STONE);
+    g.mouseL = true; run(g, 0.55); g.mouseL = false;
+    expect(g.world.get(32, 12, 31)).toBe(AIR);
+    expect(g.world.get(32, 11, 31)).toBe(LAVA);
+    expect(g.world.get(32, 12, 30)).toBe(STONE);
+    expect(g.count(LAVA)).toBe(1);
+    expect(g.equip(LAVA, 0)).toBe(true);
+    g.target = { x: 32, y: 12, z: 30, n: [0, 0, 1] }; g.place();
+    expect(g.world.get(32, 12, 31)).toBe(LAVA);
+    expect(g.count(LAVA)).toBe(0);
+    expect(g.world.solid(32, 12, 31)).toBe(false);
+  });
   it("mining water removes one water block, collects it, and allows placing it again", () => {
     const g = flat(); g.p.y = 11; g.p.yaw = 0; g.p.pitch = 0;
     g.world.set(32, 12, 31, WATER); g.world.set(32, 11, 31, WATER);
