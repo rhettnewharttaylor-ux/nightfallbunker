@@ -1,6 +1,7 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
 import { poweredNetwork } from "./power";
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, setMapSize, MAP_SIZES, type MapSize } from "./world";
+import { clearShot, enclosedRoom, hordeQuota, hordeSpeed, SLEEP_SAFE_RADIUS, TURRET_DAMAGE, TURRET_INTERVAL, TURRET_RANGE } from "./defense";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, setMapSize, MAP_SIZES, type MapSize } from "./world";
 export type WorldSettings = { seed: string; size: MapSize; dayLen: number; creative?: boolean };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
@@ -9,7 +10,7 @@ const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DRO
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, WATER, LAVA];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA];
 export const HOTBAR_SLOTS = 10;
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
@@ -32,6 +33,10 @@ export const RECIPES: Recipe[] = [
   { id: "plight", label: "Powered light ×2", out: POWER_LAMP, qty: 2, cost: [[ORE, 1], [STONE, 1]], hint: "Bright when connected to power." },
   { id: "pdoor", label: "Powered door", out: POWER_DOOR, qty: 1, cost: [[STEEL, 3], [ORE, 2]], hint: "Opens for you only while powered. Zombies can never pass." },
   { id: "fence", label: "Shock fence ×2", out: SHOCK_FENCE, qty: 2, cost: [[ORE, 2], [STEEL, 1]], hint: "Powered fences zap zombies standing in them." },
+  { id: "turret", label: "Sentry turret", out: TURRET, qty: 1, cost: [[STEEL, 5], [ORE, 6]], hint: "Wire to a generator. Automatically fires at visible zombies." },
+  { id: "wood-barricade", label: "Wood barricade ×2", out: WOOD_BARRICADE, qty: 2, cost: [[PLANKS, 4]], hint: "Blocks zombies; firing slits let turret shots through." },
+  { id: "steel-barricade", label: "Steel barricade ×2", out: STEEL_BARRICADE, qty: 2, cost: [[STEEL, 3], [ORE, 1]], hint: "Stronger firing-slit protection for your bunker." },
+  { id: "bed", label: "Bunker cot", out: BED, qty: 1, cost: [[PLANKS, 4], [LEAVES, 6]], hint: "Sleep until dawn only in a sealed room with no nearby zombies." },
   { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
   { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
@@ -99,6 +104,12 @@ export class Game {
   creative = false;
   powered = new Set<string>();
   powerT = 0;
+  defenseParts: { x: number; y: number; z: number; block: number; key: string }[] = [];
+  turretCooldowns = new Map<string, number>();
+  turretAim = new Map<string, number>();
+  shots: { from: [number, number, number]; to: [number, number, number]; t: number }[] = [];
+  private powerVersion = -1;
+  sirenDay = 0;
   infinite = false;
   invincible = false;
   instantDig = false;
@@ -134,6 +145,8 @@ export class Game {
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
     this.creative = !!opts.creative; this.powered = new Set(); this.powerT = 0;
     if (this.creative) { this.sandbox = true; this.infinite = true; this.invincible = true; this.instantDig = true; }
+    this.defenseParts = []; this.turretCooldowns.clear(); this.turretAim.clear(); this.shots = []; this.powerVersion = -1; this.sirenDay = 0;
+    this.updatePower();
     this.toast("Day 1 — gather wood and stone, then seal yourself in before dark.");
   }
 
@@ -239,7 +252,7 @@ export class Game {
     for (const z of this.zombies) {
       const cx = z.x - o[0], cy = z.y + 0.9 - o[1], cz = z.z - o[2];
       const t = cx * d[0] + cy * d[1] + cz * d[2];
-      if (t < 0 || t > bd || t > blockDist + 0.5) continue;
+      if (t < 0 || t > bd || (!clearShot(this.world, o, [z.x, z.y + 0.9, z.z]) && t > blockDist + 0.5)) continue;
       const px = cx - d[0] * t, py = cy - d[1] * t, pz = cz - d[2] * t;
       if (px * px + (py * py) / 3 + pz * pz < 0.36) { best = z; bd = t; }
     }
@@ -282,7 +295,59 @@ export class Game {
   /** Recomputes which electric parts touch a running generator. */
   updatePower() {
     this.powered = poweredNetwork(this.world, new Set());
-    this.world.poweredDoors = new Set([...this.powered].filter((k) => { const [x, y, z] = k.split(",").map(Number); return this.world.get(x!, y!, z!) === POWER_DOOR; }));
+    this.world.poweredDoors = new Set([...this.powered].filter((key) => {
+      const [x, y, z] = key.split(",").map(Number);
+      return x !== undefined && y !== undefined && z !== undefined && this.world.get(x, y, z) === POWER_DOOR;
+    }));
+    this.powerVersion = this.world.version;
+    this.defenseParts = [];
+    for (let i = 0; i < this.world.data.length; i++) {
+      const block = this.world.data[i];
+      if (block === undefined || ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED].includes(block)) continue;
+      const x = i % this.world.w, z = Math.floor(i / this.world.w) % this.world.d, y = Math.floor(i / (this.world.w * this.world.d));
+      this.defenseParts.push({ x, y, z, block, key: `${x},${y},${z}` });
+    }
+    const keys = new Set(this.defenseParts.filter((part) => part.block === TURRET).map((part) => part.key));
+    for (const key of this.turretCooldowns.keys()) if (!keys.has(key)) { this.turretCooldowns.delete(key); this.turretAim.delete(key); }
+  }
+
+  /** All controls share the same safety check; sleeping never clears a nearby horde. */
+  sleep() {
+    if (this.status !== "playing") return false;
+    this.updatePower();
+    const cot = this.defenseParts.find((part) => part.block === BED && Math.hypot(part.x + 0.5 - this.p.x, part.y - this.p.y, part.z + 0.5 - this.p.z) <= 3);
+    if (!cot) { this.toast("Get close to a bunker cot first"); return false; }
+    if (!this.isNight) { this.toast("You can sleep after nightfall"); return false; }
+    if (!enclosedRoom(this.world, this.p.x, this.p.y, this.p.z)) { this.toast("Seal the room before sleeping"); return false; }
+    if (this.zombies.some((z) => z.hp > 0 && Math.hypot(z.x - this.p.x, z.y - this.p.y, z.z - this.p.z) < SLEEP_SAFE_RADIUS)) { this.toast("Zombies nearby — it is not safe to sleep"); return false; }
+    this.time = (Math.floor(this.time / this.cycle) + 1) * this.cycle;
+    this.nightsSurvived++; this.day++; this.spawnQuota = 0; this.spawnedThisNight = 0; this.spawnT = 0;
+    this.clearInput(); this.events.push("dawn"); this.toast(`Rested safely. Day ${this.day} begins.`);
+    return true;
+  }
+
+  updateTurrets(dt: number) {
+    for (const part of this.defenseParts) {
+      if (part.block !== TURRET) continue;
+      const cd = Math.max(0, (this.turretCooldowns.get(part.key) ?? 0) - dt);
+      this.turretCooldowns.set(part.key, cd);
+      if (!this.powered.has(part.key)) continue;
+      const from: [number, number, number] = [part.x + 0.5, part.y + 0.65, part.z + 0.5];
+      let target: Zombie | undefined, distance = TURRET_RANGE;
+      for (const zombie of this.zombies) {
+        if (zombie.hp <= 0) continue;
+        const d = Math.hypot(zombie.x - from[0], zombie.y + 0.9 - from[1], zombie.z - from[2]);
+        if (d > distance || !clearShot(this.world, from, [zombie.x, zombie.y + 0.9, zombie.z])) continue;
+        target = zombie; distance = d;
+      }
+      if (!target) continue;
+      this.turretAim.set(part.key, Math.atan2(target.x - from[0], target.z - from[2]));
+      if (cd > 0) continue;
+      target.hp -= TURRET_DAMAGE; target.hurt = 0.2;
+      this.turretCooldowns.set(part.key, TURRET_INTERVAL);
+      this.shots.push({ from, to: [target.x, target.y + 0.9, target.z], t: 0.12 }); this.events.push("turret");
+      if (target.hp <= 0) this.kills++;
+    }
   }
 
   /** A wall opening at body height must clear both feet and head to be walkable. */
@@ -320,7 +385,12 @@ export class Game {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     this.blastFlash = Math.max(0, this.blastFlash - dt);
     this.powerT -= dt;
-    if (this.powerT <= 0) { this.powerT = 0.25; this.updatePower(); }
+    if (this.powerT <= 0) { this.powerT = 0.25; if (this.powerVersion !== this.world.version) this.updatePower(); }
+    this.shots = this.shots.filter((shot) => { shot.t -= dt; return shot.t > 0; });
+    this.updateTurrets(dt);
+    if (!this.isNight && this.phaseLeft <= 15 && this.sirenDay !== this.day) {
+      this.sirenDay = this.day; this.events.push("siren"); this.toast("Dusk warning — secure your bunker!");
+    }
     for (const bomb of this.bombs) {
       bomb.fuse -= dt;
       if (bomb.fuse > 0) continue;
@@ -339,7 +409,7 @@ export class Game {
 
     // Phase transitions
     if (!wasNight && this.isNight) {
-      this.spawnQuota = 3 + this.day * 2; this.spawnedThisNight = 0; this.spawnT = 0;
+      this.spawnQuota = hordeQuota(this.day); this.spawnedThisNight = 0; this.spawnT = 0;
       this.events.push("night"); this.toast(`Night ${this.day} — ${this.spawnQuota} zombies incoming. Stay sealed.`);
     } else if (wasNight && !this.isNight) {
       this.events.push("dawn"); this.nightsSurvived++; this.day++;
@@ -409,7 +479,7 @@ export class Game {
     } else this.mining = { key: "", t: 0, need: 1 };
 
     // Zombies
-    const zs = 2 + Math.min(this.day, 6) * 0.25;
+    const zs = hordeSpeed(this.day);
     for (const z of this.zombies) {
       z.cd -= dt; z.hurt = Math.max(0, z.hurt - dt);
       if (!this.isNight) z.hp -= 12 * dt; // sunlight burns

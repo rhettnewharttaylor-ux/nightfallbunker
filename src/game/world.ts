@@ -12,7 +12,7 @@ export const SHRUB = 21;
 export const GENERATOR = 22, WIRE = 23, POWER_LAMP = 24, POWER_DOOR = 25, SHOCK_FENCE = 26;
 export const TURRET = 27, WOOD_BARRICADE = 28, STEEL_BARRICADE = 29, BED = 30;
 /** Blocks you can walk through. */
-export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE]);
+export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE, BED]);
 /** Blocks the crosshair passes through. */
 export const FLUID = new Set([WATER, LAVA]);
 
@@ -227,7 +227,7 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
     const tint = b === LAMP || b === LAVA ? 1.15 : 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
       const nb = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB)) continue;
+      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB) && ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED].includes(nb)) continue;
       if (f.n[1] === -1 && y === 0) continue;
       const i0 = pos.length / 3;
       let s = f.shade * tint;
@@ -260,7 +260,7 @@ export function raycast(w: World, o: [number, number, number], d: [number, numbe
   let n: [number, number, number] = [0, 0, 0];
   let t = 0;
   while (t <= max) {
-    if (!PASSABLE.has(w.get(x, y, z)) || (includeFluids && FLUID.has(w.get(x, y, z))) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB) return { x, y, z, n, dist: t };
+    if (!PASSABLE.has(w.get(x, y, z)) || (includeFluids && FLUID.has(w.get(x, y, z))) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB || w.get(x, y, z) === BED || w.get(x, y, z) === SHOCK_FENCE) return { x, y, z, n, dist: t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }

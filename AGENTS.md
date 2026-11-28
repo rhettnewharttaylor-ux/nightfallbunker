@@ -33,3 +33,6 @@ use the editor.
 - Generated shelters expose entrance coordinates in World.bunkers, and multi-cell parts validate every cell before placement — keeps bunker access testable and avoids partial structures.
 - Keep the item catalog separate from each game's ten assignable quick slots; placement reads the quick slots so inventory assignments work across all controls.
 - Account world actions use authenticated server functions and owner-scoped revision checks; the game view mounts one world manager so autosaves and manual saves share the same active world.
+
+- Defense parts and power connectivity are rebuilt only after world edits; the single simulation step handles turret cooldowns and safety checks — avoids scanning terrain every frame.
+- Development-only window.__game exposes the live game and sim(seconds), capped at 600 seconds; the canvas wrapper exposes data-scene-ready — reuses deterministic browser checks without exposing debug actions after publishing.

@@ -9,7 +9,7 @@ const bunker = z.object({ ...position, entrance: z.tuple([number, number, number
 export const snapshotSchema = z.object({
   version: z.literal(1), seed: number.int().nonnegative().max(0xffffffff), size: z.enum(["small", "medium", "large", "huge", "colossal"]),
   dayLen: number.min(30).max(1000),
-  blocks: z.array(z.tuple([count.max(26), count.positive()])).max(256 * 256 * H),
+  blocks: z.array(z.tuple([count.max(30), count.positive()])).max(256 * 256 * H),
   bunkers: z.array(bunker).max(100),
   p: z.object({ ...position, vy: number, ground: z.boolean(), yaw: number, pitch: number, health: number.min(0).max(100) }),
   inv: z.record(z.string(), count), tools: z.object({ pick: z.boolean(), sword: z.boolean() }),
@@ -17,6 +17,7 @@ export const snapshotSchema = z.object({
   selected: count.max(9), hotbar: z.array(count.refine((n) => HOTBAR.includes(n))).length(HOTBAR_SLOTS),
   zombies: z.array(z.object({ ...position, id: count, vy: number, hp: number, cd: number, breakT: number, ground: z.boolean(), hurt: number, yaw: number, kind: z.enum(["walker", "runner", "brute"]).optional() })).max(200),
   animals: z.array(z.object({ ...position, id: count, kind: z.enum(["deer", "boar"]), vy: number, ground: z.boolean(), yaw: number, hp: number, turn: number, hurt: number })).max(400).default([]),
+  sirenDay: count.default(0),
   nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
   air: number.min(0).max(10), digMode: z.enum(["tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
   sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(), creative: z.boolean().default(false),
@@ -41,7 +42,7 @@ export function snapshotGame(g: Game): WorldSnapshot {
     version: 1, size, seed: g.seed, dayLen: g.dayLen, blocks, bunkers: g.world.bunkers,
     p: g.p, inv: g.inv, tools: g.tools, time: g.time, day: g.day, nightsSurvived: g.nightsSurvived,
     kills: g.kills, selected: g.selected, hotbar: g.hotbar, zombies: g.zombies, animals: g.animals, nextId: g.nextId,
-    spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
+    sirenDay: g.sirenDay, spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
     air: g.air, digMode: g.digMode, buildMode: g.buildMode, sandbox: g.sandbox,
     infinite: g.infinite, invincible: g.invincible, instantDig: g.instantDig, creative: g.creative, bombs: g.bombs,
   });
@@ -57,5 +58,6 @@ export function restoreGame(g: Game, input: unknown) {
   Object.assign(g, state);
   g.status = s.p.health > 0 ? "playing" : "dead";
   g.paused = false; g.clearInput(); g.events = []; g.toasts = [];
+  g.updatePower();
   g.toast("World restored");
 }

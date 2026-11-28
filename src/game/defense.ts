@@ -1,4 +1,4 @@
-import { AIR, BED, WATER, LAVA, SHRUB, LADDER, SPIKES, SHOCK_FENCE, WOOD_BARRICADE, STEEL_BARRICADE, World } from './world';
+import { AIR, BED, WATER, LAVA, SHRUB, LADDER, SPIKES, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, World } from './world';
 
 export const TURRET_RANGE = 14, TURRET_DAMAGE = 24, TURRET_INTERVAL = 0.6;
 export const SLEEP_SAFE_RADIUS = 16;
@@ -13,6 +13,7 @@ export function clearShot(world: World, from: [number, number, number], to: [num
     const t = i / steps;
     const x = Math.floor(from[0] + (to[0] - from[0]) * t), y = Math.floor(from[1] + (to[1] - from[1]) * t), z = Math.floor(from[2] + (to[2] - from[2]) * t);
     const b = world.get(x, y, z);
+    if (b === TURRET && x === Math.floor(from[0]) && y === Math.floor(from[1]) && z === Math.floor(from[2])) continue;
     if (b === WOOD_BARRICADE || b === STEEL_BARRICADE) continue;
     if (world.solid(x, y, z, true)) return false;
   }

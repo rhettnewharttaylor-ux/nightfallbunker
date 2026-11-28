@@ -9,7 +9,7 @@ import { useWorldManager } from "./useWorldManager";
 import { Preferences } from "./GamePreferences";
 import { defaultPreferences, preferencesSchema, type GamePreferences } from "@/game/preferences";
 import { useAccount } from "@/components/auth/AccountProvider";
-import { unlockAudio } from "./audio";
+import { setAudioVolume, unlockAudio } from "./audio";
 import { Game, HOTBAR_SLOTS, RECIPES, itemName, BANDAGE, BOMB, type WorldSettings } from "@/game/sim";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Wind, Shield, Blocks, Bomb } from "lucide-react";
@@ -38,6 +38,7 @@ export default function GameApp() {
   const [menu, setMenu] = useState(false);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
+  const [sleepError, setSleepError] = useState("");
   const [menuView, setMenuView] = useState<"main" | "help" | "settings" | "map">("main");
   const [showLabel, setShowLabel] = useState(true);
   const [label, setLabel] = useState<{ sel: number; at: number }>({ sel: -1, at: 0 });
@@ -45,6 +46,7 @@ export default function GameApp() {
   const [prefs, setPrefs] = useState<GamePreferences>(defaultPreferences);
   const prefsRef = useRef(prefs); prefsRef.current = prefs;
   useEffect(() => { try { setPrefs(preferencesSchema.parse(JSON.parse(localStorage.getItem("nightfall-prefs") || "{}"))); } catch { /* keep defaults */ } }, []);
+  useEffect(() => setAudioVolume(prefs.volume), [prefs.volume]);
   const changePrefs = (v: GamePreferences) => { setPrefs(v); localStorage.setItem("nightfall-prefs", JSON.stringify(v)); };
 
   useEffect(() => {
@@ -61,6 +63,13 @@ export default function GameApp() {
       localStorage.setItem("hollowdeep-best", String(game.nightsSurvived));
     }
   });
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const debug = { game, sim: (seconds: number) => { for (let t = 0; t < Math.min(seconds, 600); t += 1 / 60) game.step(1 / 60); } };
+    Object.assign(window, { __game: debug });
+    return () => { Reflect.deleteProperty(window, "__game"); };
+  }, [game]);
 
   const lock = useCallback(() => {
     const c = wrap.current?.querySelector("canvas");
@@ -108,6 +117,7 @@ export default function GameApp() {
         setCrafting((c) => { game.paused = !c; if (c) lock(); else document.exitPointerLock(); return !c; });
         return;
       }
+      if (e.code === "KeyV" && !e.repeat) game.sleep();
       if (e.code === "KeyH") game.useBandage();
       if (e.code === "KeyX") game.digMode = game.digMode === "room" ? "tunnel" : "room";
       if (e.code === "KeyB") game.buildMode = game.buildMode === "single" ? "wall" : game.buildMode === "wall" ? "floor" : "single";
@@ -279,6 +289,8 @@ export default function GameApp() {
               <Button className="btn-ghost w-full" onClick={() => setMenuView("settings")}>Settings</Button>
               <Button className="btn-ghost w-full" onClick={() => setMenuView("map")}>Map</Button>
               <Button className="btn-ghost w-full" onClick={openInventory}>Inventory (F)</Button>
+              <Button className="btn-ghost w-full" onClick={() => { if (game.sleep()) { setSleepError(""); resume(); } else setSleepError(game.toasts.at(-1)?.text ?? "Cannot sleep yet"); }}>Sleep until dawn</Button>
+              {sleepError && <p role="status" className="text-sm text-primary">{sleepError}</p>}
               <Button className="btn-ghost w-full" onClick={openAccount}>Your worlds</Button>
               <Button className="btn-ghost w-full" disabled={manager.pending} onClick={() => void quit()}>{user ? "Save & quit to title" : "Quit to title"}</Button>
             </div>}

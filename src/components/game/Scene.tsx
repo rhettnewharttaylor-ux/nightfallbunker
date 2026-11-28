@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { buildMesh } from "@/game/world";
 import type { Game } from "@/game/sim";
 import { playEvent } from "./audio";
+import { DefenseParts } from "./DefenseParts";
 
 function makeTexture() {
   const c = document.createElement("canvas");
@@ -153,6 +154,7 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
 
   return (
     <>
+      <DefenseParts game={game} />
       <ambientLight ref={amb} intensity={0.8} color="#cfd8ff" />
       <hemisphereLight args={["#bfdcff", "#4a3b2a", 0.5]} />
       <directionalLight ref={sun} position={[40, 40, 20]} intensity={2} />
@@ -167,7 +169,7 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
         <boxGeometry args={[1.01, 1.01, 1.01]} />
         <meshBasicMaterial color="#111" wireframe transparent opacity={0.6} />
       </mesh>
-      {Array.from({ length: 40 }, (_, i) => (
+      {Array.from({ length: 100 }, (_, i) => (
         <group key={i} ref={(el) => { zRefs.current[i] = el; }} visible={false}>
           <mesh position={[0, 0.95, 0]}><boxGeometry args={[0.55, 0.75, 0.32]} /><meshLambertMaterial color="#3d5a6b" /></mesh>
           <mesh position={[0, 1.55, 0]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color="#5f8a4a" emissive="#1c2a10" /></mesh>
@@ -186,7 +188,7 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
           <mesh position={[0, 0.65, 0]}><boxGeometry args={a.kind === "deer" ? [0.45, 0.45, 0.95] : [0.6, 0.5, 0.85]} /><meshLambertMaterial color={a.hurt > 0 ? "#d4553a" : a.kind === "deer" ? "#9a6b3f" : "#5a4636"} /></mesh>
           <mesh position={[0, a.kind === "deer" ? 1.05 : 0.75, 0.55]}><boxGeometry args={[0.32, 0.32, 0.36]} /><meshLambertMaterial color={a.kind === "deer" ? "#a87a4c" : "#6b5444"} /></mesh>
           {a.kind === "deer" && <mesh position={[0, 1.32, 0.5]}><boxGeometry args={[0.5, 0.18, 0.05]} /><meshLambertMaterial color="#e5d6b4" /></mesh>}
-          {[[-0.15, -0.3], [0.15, -0.3], [-0.15, 0.3], [0.15, 0.3]].map(([lx, lz], j) => <mesh key={j} position={[lx!, 0.2, lz!]}><boxGeometry args={[0.12, 0.42, 0.12]} /><meshLambertMaterial color="#3b2c20" /></mesh>)}
+          {[[-0.15, -0.3], [0.15, -0.3], [-0.15, 0.3], [0.15, 0.3]].map(([lx, lz], j) => <mesh key={j} position={[lx ?? 0, 0.2, lz ?? 0]}><boxGeometry args={[0.12, 0.42, 0.12]} /><meshLambertMaterial color="#3b2c20" /></mesh>)}
         </group>
       ))}
     </>
