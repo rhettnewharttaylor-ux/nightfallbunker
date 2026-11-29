@@ -10,7 +10,11 @@ function Turret({ game, part }: { game: Game; part: Game["defenseParts"][number]
   const head = useRef<THREE.Group>(null);
   const indicator = useRef<THREE.MeshBasicMaterial>(null);
   useFrame(() => {
-    if (head.current) head.current.rotation.y = game.turretAim.get(part.key) ?? 0;
+    if (head.current) {
+      const goal = game.turretAim.get(part.key) ?? head.current.rotation.y;
+      const diff = Math.atan2(Math.sin(goal - head.current.rotation.y), Math.cos(goal - head.current.rotation.y));
+      head.current.rotation.y += diff * 0.25;
+    }
     if (indicator.current) indicator.current.color.copy(color(game.powered.has(part.key) ? LAMP : STEEL));
   });
   return <group position={[part.x + 0.5, part.y, part.z + 0.5]}>
@@ -38,13 +42,25 @@ export function DefenseParts({ game }: { game: Game }) {
           {([0.12, 0.4, 0.86] as const).map((y) => <mesh key={y} position={[0, y, 0]}><boxGeometry args={[0.95, 0.2, 0.15]} /><meshLambertMaterial color={color(part.block === STEEL_BARRICADE ? STEEL_BARRICADE : WOOD_BARRICADE)} /></mesh>)}
         </>}
       </group>)}
-    {game.shots.map((shot, i) => {
-      const from = new THREE.Vector3(...shot.from), to = new THREE.Vector3(...shot.to);
-      const direction = to.clone().sub(from), length = direction.length();
-      const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-      return <mesh key={i} position={from.add(to).multiplyScalar(0.5)} quaternion={rotation}>
-        <boxGeometry args={[0.025, length, 0.025]} /><meshBasicMaterial color={color(LAMP)} />
-      </mesh>;
-    })}
+    <Bullets game={game} />
   </>;
+}
+const SHOT_LIFE = 0.25;
+function Bullets({ game }: { game: Game }) {
+  const refs = useRef<(THREE.Group | null)[]>([]);
+  useFrame(() => {
+    refs.current.forEach((g, i) => {
+      if (!g) return;
+      const shot = game.shots[i];
+      g.visible = !!shot;
+      if (!shot) return;
+      const k = Math.min(1, 1 - shot.t / SHOT_LIFE);
+      g.position.set(shot.from[0] + (shot.to[0] - shot.from[0]) * k, shot.from[1] + (shot.to[1] - shot.from[1]) * k, shot.from[2] + (shot.to[2] - shot.from[2]) * k);
+      g.lookAt(shot.to[0], shot.to[1], shot.to[2]);
+    });
+  });
+  return <>{Array.from({ length: 24 }, (_, i) => <group key={i} ref={(el) => { refs.current[i] = el; }} visible={false}>
+    <mesh><boxGeometry args={[0.09, 0.09, 0.3]} /><meshBasicMaterial color="#ffd166" /></mesh>
+    <mesh position={[0, 0, -0.35]}><boxGeometry args={[0.04, 0.04, 0.5]} /><meshBasicMaterial color="#ff8c42" transparent opacity={0.6} /></mesh>
+  </group>)}</>;
 }

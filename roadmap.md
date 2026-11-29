@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Turrets visibly turn and shoot bullets
 - [x] Bunker defense: escalating hordes and dusk siren
 - [x] Bunker defense: powered sentry turrets
 - [x] Bunker defense: wooden/steel barricades and firing slits

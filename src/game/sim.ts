@@ -345,7 +345,7 @@ export class Game {
       if (cd > 0) continue;
       target.hp -= TURRET_DAMAGE; target.hurt = 0.2;
       this.turretCooldowns.set(part.key, TURRET_INTERVAL);
-      this.shots.push({ from, to: [target.x, target.y + 0.9, target.z], t: 0.12 }); this.events.push("turret");
+      this.shots.push({ from, to: [target.x, target.y + 0.9, target.z], t: 0.25 }); this.events.push("turret");
       if (target.hp <= 0) this.kills++;
     }
   }
