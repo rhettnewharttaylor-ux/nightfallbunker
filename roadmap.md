@@ -1,8 +1,8 @@
 # Roadmap
-- [ ] Bunker defense: escalating hordes and dusk siren
-- [ ] Bunker defense: powered sentry turrets
-- [ ] Bunker defense: wooden/steel barricades and firing slits
-- [ ] Bunker defense: safe enclosed bunker bed
+- [x] Bunker defense: escalating hordes and dusk siren
+- [x] Bunker defense: powered sentry turrets
+- [x] Bunker defense: wooden/steel barricades and firing slits
+- [x] Bunker defense: safe enclosed bunker bed
 - [x] Make lava mineable and collectable for inventory and placement
 - [x] Make water mineable and collectable for inventory and placement
 - [x] Next 6: useful settings, expanded Codes, Creative mode, and locked world settings
@@ -14,12 +14,12 @@
 - [x] Tidy touch buttons (no overlap)
 - [x] Richer block textures (grass, soil, planks, brick)
 - [x] Craft and Heal above Mine and Place; touch dig/build mode buttons
-- [ ] Add a 3141 sandbox cheats panel (local game only, not account administration)
-- [ ] Add craftable mass-clearing bombs
+- [x] Add a 3141 sandbox cheats panel (local game only, not account administration)
+- [x] Add craftable mass-clearing bombs
 - [ ] Verify the expanded game on desktop and small screens
-- [ ] Craftable air vents, blast doors, and reinforced bunker walls
-- [ ] Replace generated houses with enterable underground bunkers
-- [ ] Test crafting, bunker entry, and keyboard/touch selection of new parts
+- [x] Craftable air vents, blast doors, and reinforced bunker walls
+- [x] Replace generated houses with enterable underground bunkers
+- [x] Test crafting, bunker entry, and keyboard/touch selection of new parts
 - [x] Check bunker access across all controls and new-world restarts
 - [x] Fix digging and entering underground bunkers
 - [x] Deeper world so you can dig underground bunkers
