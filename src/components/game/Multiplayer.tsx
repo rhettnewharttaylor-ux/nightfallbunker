@@ -76,7 +76,7 @@ export function Multiplayer({ game, worldId, playerId, name, onRoster }: { game:
   });
 
   return <>{ids.map((id, i) => {
-    const shirt = COLORS[i % COLORS.length];
+    const shirt = COLORS[i % COLORS.length] ?? "#d9a441";
     return <group key={id} visible={false} ref={(g) => { if (g) meshes.current.set(id, g); else meshes.current.delete(id); }}>
       <mesh position={[0, 1.55, 0]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color="#e0b48a" /></mesh>
       <mesh position={[0, 1.6, 0.23]}><boxGeometry args={[0.3, 0.08, 0.02]} /><meshBasicMaterial color="#2b2f3a" /></mesh>
