@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Multiplayer: invite friends to build on a shared world
 - [x] Turrets visibly turn and shoot bullets
 - [x] Bunker defense: escalating hordes and dusk siren
 - [x] Bunker defense: powered sentry turrets

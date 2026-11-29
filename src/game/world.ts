@@ -67,12 +67,17 @@ export class World {
   version = 0;
   bunkers: { x: number; y: number; z: number; entrance: [number, number, number]; hidden: boolean; variant?: "entry" | "store" | "deep" | undefined; vents?: boolean | undefined }[] = [];
   poweredDoors = new Set<string>();
+  /** Called for every block change; multiplayer uses it to share edits. */
+  onEdit: ((x: number, y: number, z: number, b: number) => void) | null = null;
   idx(x: number, y: number, z: number) { return x + z * this.w + y * this.w * this.d; }
   inBounds(x: number, y: number, z: number) { return x >= 0 && z >= 0 && y >= 0 && x < this.w && z < this.d && y < H; }
   get(x: number, y: number, z: number) { return this.inBounds(x, y, z) ? (this.data[this.idx(x, y, z)] as number) : AIR; }
   set(x: number, y: number, z: number, b: number) {
     if (!this.inBounds(x, y, z)) return;
-    this.data[this.idx(x, y, z)] = b; this.version++;
+    const i = this.idx(x, y, z);
+    if (this.data[i] === b) return;
+    this.data[i] = b; this.version++;
+    this.onEdit?.(x, y, z, b);
   }
   /** Collision: world edges and floor are solid. */
   solid(x: number, y: number, z: number, zombie = false) {

@@ -29,11 +29,38 @@ export type Database = {
         }
         Relationships: []
       }
+      world_members: {
+        Row: {
+          joined_at: string
+          user_id: string
+          world_id: string
+        }
+        Insert: {
+          joined_at?: string
+          user_id?: string
+          world_id: string
+        }
+        Update: {
+          joined_at?: string
+          user_id?: string
+          world_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "world_members_world_id_fkey"
+            columns: ["world_id"]
+            isOneToOne: false
+            referencedRelation: "world_saves"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       world_saves: {
         Row: {
           created_at: string
           day: number
           id: string
+          invite_code: string | null
           name: string
           payload: Json
           revision: number
@@ -45,6 +72,7 @@ export type Database = {
           created_at?: string
           day: number
           id?: string
+          invite_code?: string | null
           name: string
           payload: Json
           revision?: number
@@ -56,6 +84,7 @@ export type Database = {
           created_at?: string
           day?: number
           id?: string
+          invite_code?: string | null
           name?: string
           payload?: Json
           revision?: number
@@ -78,7 +107,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      join_world: { Args: { code: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never

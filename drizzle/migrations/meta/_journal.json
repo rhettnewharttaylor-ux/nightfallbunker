@@ -8,6 +8,13 @@
       "when": 1795308941674,
       "tag": "0000_private_profiles_and_world_saves",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795963746977,
+      "tag": "0001_migration",
+      "breakpoints": true
     }
   ]
 }
