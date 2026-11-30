@@ -6,6 +6,12 @@ export type MapSize = keyof typeof MAP_SIZES;
 /** Sets the world width/depth used by the next World. */
 export function setMapSize(n: number) { W = n; D = n; }
 export const SEA = 18;
+export const TERRAIN_CHUNK = 16;
+export const WATER_REACH = 7;
+/** A continuous river crosses the map north to south, away from the starting shelter. */
+export function riverCenter(z: number, width: number, seed: number) {
+  return width * 0.2 + Math.sin(z / 13 + (seed % 100) / 17) * Math.min(5, width * 0.035);
+}
 export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, BRICK = 7, ORE = 8, STEEL = 9, WATER = 10, LAVA = 11, SAND = 12, DOOR = 13, SPIKES = 14, LAMP = 15, BIRCH = 16, LADDER = 17;
 export const VENT = 18, BLAST_DOOR = 19, CONCRETE = 20;
 export const SHRUB = 21;
@@ -65,6 +71,12 @@ export class World {
   data = new Uint8Array(W * D * H);
   w = W; d = D;
   version = 0;
+  structureVersion = 0;
+  chunkVersions = new Map<string, number>();
+  waterLevels = new Map<number, number>(); // absent = source; 1–7 = spreading water
+  private waterQueue = new Set<number>();
+  private generating = false;
+  private waterTime = 0;
   bunkers: { x: number; y: number; z: number; entrance: [number, number, number]; hidden: boolean; variant?: "entry" | "store" | "deep" | undefined; vents?: boolean | undefined }[] = [];
   poweredDoors = new Set<string>();
   /** Called for every block change; multiplayer uses it to share edits. */
@@ -76,8 +88,55 @@ export class World {
     if (!this.inBounds(x, y, z)) return;
     const i = this.idx(x, y, z);
     if (this.data[i] === b) return;
+    const old = this.data[i];
     this.data[i] = b; this.version++;
+    if (!([AIR, WATER, LAVA].includes(old ?? AIR) && [AIR, WATER, LAVA].includes(b))) this.structureVersion++;
+    this.waterLevels.delete(i);
+    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (this.inBounds(x + dx, y, z + dz)) this.chunkVersions.set(`${Math.floor((x + dx) / TERRAIN_CHUNK)},${Math.floor((z + dz) / TERRAIN_CHUNK)}`, this.version);
+    }
+    if (!this.generating) {
+      if (b === WATER) this.waterQueue.add(i);
+      for (const [dx, dy, dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] as const) {
+        if (this.get(x + dx, y + dy, z + dz) === WATER) this.waterQueue.add(this.idx(x + dx, y + dy, z + dz));
+      }
+    }
     this.onEdit?.(x, y, z, b);
+  }
+  invalidateMeshes() {
+    this.version++; this.structureVersion++;
+    for (let x = 0; x < this.w; x += TERRAIN_CHUNK) for (let z = 0; z < this.d; z += TERRAIN_CHUNK) this.chunkVersions.set(`${x / TERRAIN_CHUNK},${z / TERRAIN_CHUNK}`, this.version);
+  }
+  /** Resume only exposed water after loading; never scan the whole map every frame. */
+  resumeWater() {
+    this.waterQueue.clear(); this.waterTime = 0;
+    for (let i = 0; i < this.data.length; i++) {
+      if (this.data[i] !== WATER) continue;
+      const x = i % this.w, z = Math.floor(i / this.w) % this.d, y = Math.floor(i / (this.w * this.d));
+      if (this.get(x, y - 1, z) === AIR || [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dz]) => dx !== undefined && dz !== undefined && this.inBounds(x + dx, y, z + dz) && this.get(x + dx, y, z + dz) === AIR)) this.waterQueue.add(i);
+    }
+  }
+  /** Gravity first, then bounded lateral spreading, processed in small batches. */
+  stepWater(dt: number) {
+    this.waterTime += dt;
+    if (this.waterTime < 0.15) return;
+    this.waterTime = 0;
+    const batch = [...this.waterQueue].slice(0, 96);
+    for (const i of batch) {
+      this.waterQueue.delete(i);
+      if (this.data[i] !== WATER) continue;
+      const x = i % this.w, z = Math.floor(i / this.w) % this.d, y = Math.floor(i / (this.w * this.d));
+      const level = this.waterLevels.get(i) ?? 0;
+      const spread = (nx: number, ny: number, nz: number, nextLevel: number) => {
+        if (!this.inBounds(nx, ny, nz) || ny < 1 || this.get(nx, ny, nz) !== AIR) return;
+        this.set(nx, ny, nz, WATER); this.waterLevels.set(this.idx(nx, ny, nz), nextLevel);
+      };
+      if (y > 1 && this.get(x, y - 1, z) === AIR) { spread(x, y - 1, z, Math.max(1, level)); this.waterQueue.add(i); continue; }
+      // Falling columns spread only once they reach a solid bed, not in midair.
+      if (this.get(x, y - 1, z) === WATER && this.waterLevels.has(this.idx(x, y - 1, z))) continue;
+      if (level >= WATER_REACH) continue;
+      for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]] as const) spread(x + dx, y, z + dz, level + 1);
+    }
   }
   /** Collision: world edges and floor are solid. */
   solid(x: number, y: number, z: number, zombie = false) {
@@ -94,6 +153,7 @@ export class World {
   }
   generate(seed: number) {
     if (this.w !== W || this.d !== D) { this.w = W; this.d = D; this.data = new Uint8Array(W * D * H); }
+    this.generating = true; this.waterQueue.clear(); this.waterLevels.clear(); this.waterTime = 0; this.chunkVersions.clear();
     this.data.fill(0);
     this.bunkers = []; this.poweredDoors.clear();
     const cx = W / 2, cz = D / 2;
@@ -112,12 +172,22 @@ export class World {
       }
       for (let y = h; y < SEA; y++) this.data[this.idx(x, y, z)] = WATER;
     }
+    // Deep winding channel: a sandy bed, 5–7 blocks of water and sloping banks.
+    for (let z = 0; z < D; z++) {
+      const center = riverCenter(z, W, seed), radius = 4 + smooth(0, z / 18, seed + 81) * 2;
+      for (let x = Math.max(1, Math.floor(center - radius - 2)); x <= Math.min(W - 2, Math.ceil(center + radius + 2)); x++) {
+        const distance = Math.abs(x + 0.5 - center);
+        if (distance > radius + 2) continue;
+        const bed = distance <= radius ? SEA - 7 + Math.floor(Math.pow(distance / radius, 2) * 6) : SEA + Math.floor(distance - radius);
+        for (let y = Math.max(1, bed - 1); y < H; y++) this.data[this.idx(x, y, z)] = y <= bed ? SAND : y < SEA ? WATER : AIR;
+      }
+    }
     // lava pools on the surface
     for (let i = 0; i < 3; i++) {
       const px = 6 + Math.floor(hash(i, 1, seed + 41) * (W - 12)), pz = 6 + Math.floor(hash(1, i, seed + 43) * (D - 12));
       if (Math.hypot(px - cx, pz - cz) < 14) continue;
       const y = this.surface(px, pz) - 1;
-      if (y < SEA) continue;
+      if (y < SEA || this.get(px, SEA - 1, pz) === WATER) continue;
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (Math.abs(dx) + Math.abs(dz) < 2 || hash(dx + px, dz, seed) < 0.5) {
         this.set(px + dx, y, pz + dz, LAVA); this.set(px + dx, y - 1, pz + dz, STONE);
         for (let up = 1; up < 4; up++) this.set(px + dx, y + up, pz + dz, AIR);
@@ -155,7 +225,7 @@ export class World {
       }
       for (let y = 0; y < th; y++) this.set(x, y0 + y, z, birch ? BIRCH : LOG);
     }
-    this.version++;
+    this.generating = false; this.invalidateMeshes();
   }
   private buildBunker(hx: number, y0: number, hz: number, hidden: boolean, variant: "entry" | "store" | "deep") {
     const floor = Math.max(3, y0 - (variant === "deep" ? 18 : variant === "store" ? 11 : 6));

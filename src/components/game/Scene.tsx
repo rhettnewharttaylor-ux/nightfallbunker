@@ -2,10 +2,12 @@ import type { GamePreferences } from "@/game/preferences";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { buildMesh } from "@/game/world";
+import { WATER } from "@/game/world";
 import type { Game } from "@/game/sim";
 import { playEvent } from "./audio";
 import { DefenseParts } from "./DefenseParts";
+import { Terrain } from "./Terrain";
+import { FishSchool } from "./Fish";
 
 function makeTexture() {
   const c = document.createElement("canvas");
@@ -59,25 +61,23 @@ function makeTexture() {
 
 const DAY_SKY = new THREE.Color("#9cc7e8"), DUSK = new THREE.Color("#d98a5b"), NIGHT_SKY = new THREE.Color("#0b1020");
 
-export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => void; prefs?: GamePreferences }) {
+export function Scene({ game, onReady, prefs, onFps }: { game: Game; onReady: () => void; prefs?: GamePreferences; onFps?: (fps: number) => void }) {
   const { camera, scene } = useThree();
   useEffect(() => {
     if (!prefs) return;
     const cam = camera as THREE.PerspectiveCamera; cam.fov = prefs.fov; cam.updateProjectionMatrix();
     if (scene.fog) { (scene.fog as THREE.Fog).near = prefs.renderDistance * 0.4; (scene.fog as THREE.Fog).far = prefs.renderDistance; }
   }, [prefs, camera, scene]);
-  const meshRef = useRef<THREE.Mesh>(null);
-  const waterGeo = useMemo(() => new THREE.BufferGeometry(), []);
-  const waterMat = useRef<THREE.MeshPhongMaterial>(null);
-  const geo = useMemo(() => new THREE.BufferGeometry(), []);
+
   const tex = useMemo(() => makeTexture(), []);
-  const version = useRef(-1);
+  useEffect(() => () => tex.dispose(), [tex]);
+  const frameStats = useRef({ frames: 0, elapsed: 0 });
   const sun = useRef<THREE.DirectionalLight>(null);
   const amb = useRef<THREE.AmbientLight>(null);
   const lamp = useRef<THREE.PointLight>(null);
   const hl = useRef<THREE.Mesh>(null);
   const zRefs = useRef<(THREE.Group | null)[]>([]);
-  const ready = useRef(false);
+
   const sky = useMemo(() => new THREE.Color(), []);
 
   useEffect(() => {
@@ -88,25 +88,8 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
   useFrame((_, delta) => {
     game.step(delta);
     if (game.events.length) { for (const e of game.events) playEvent(e); game.events.length = 0; }
-    const w = game.world;
-    if (w.version !== version.current) {
-      version.current = w.version;
-      const m = buildMesh(w);
-      geo.setAttribute("position", new THREE.BufferAttribute(m.pos, 3));
-      geo.setAttribute("normal", new THREE.BufferAttribute(m.nor, 3));
-      geo.setAttribute("color", new THREE.BufferAttribute(m.col, 3));
-      geo.setAttribute("uv", new THREE.BufferAttribute(m.uv, 2));
-      geo.setIndex(new THREE.BufferAttribute(m.ind, 1));
-      geo.computeBoundingSphere();
-      const water = buildMesh(w, "water");
-      waterGeo.setAttribute("position", new THREE.BufferAttribute(water.pos, 3));
-      waterGeo.setAttribute("normal", new THREE.BufferAttribute(water.nor, 3));
-      waterGeo.setAttribute("color", new THREE.BufferAttribute(water.col, 3));
-      waterGeo.setAttribute("uv", new THREE.BufferAttribute(water.uv, 2));
-      waterGeo.setIndex(new THREE.BufferAttribute(water.ind, 1));
-      waterGeo.computeBoundingSphere();
-    }
-    if (waterMat.current) waterMat.current.opacity = 0.66 + Math.sin(game.time * 1.5) * 0.04;
+    frameStats.current.frames++; frameStats.current.elapsed += delta;
+    if (frameStats.current.elapsed >= 1) { onFps?.(Math.round(frameStats.current.frames / frameStats.current.elapsed)); frameStats.current = { frames: 0, elapsed: 0 }; }
     const [ex, ey, ez] = game.eye();
     camera.position.set(ex, ey, ez);
     camera.rotation.set(game.p.pitch, game.p.yaw, 0);
@@ -116,7 +99,13 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
     if (dk > 0 && dk < 1) sky.copy(DAY_SKY).lerp(DUSK, Math.sin(dk * Math.PI)).lerp(NIGHT_SKY, dk);
     else sky.copy(dk >= 1 ? NIGHT_SKY : DAY_SKY);
     scene.background = sky;
-    if (scene.fog) (scene.fog as THREE.Fog).color.copy(sky);
+    if (scene.fog) {
+      const fog = scene.fog as THREE.Fog;
+      const wet = game.world.get(Math.floor(ex), Math.floor(ey), Math.floor(ez)) === WATER;
+      fog.color.copy(wet ? DAY_SKY : sky);
+      fog.near = wet ? 1 : (prefs?.renderDistance ?? 48) * 0.4;
+      fog.far = wet ? 14 : prefs?.renderDistance ?? 48;
+    }
     if (sun.current) {
       sun.current.intensity = 2.2 * (1 - dk) + 0.15;
       sun.current.position.set(24 + Math.cos(t * Math.PI) * 30, 40, 24 + Math.sin(t * Math.PI) * 10);
@@ -149,7 +138,7 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
         if (right) right.rotation.x = -Math.PI / 2 - Math.sin(game.time * 8 + i) * 0.15;
       }
     });
-    if (!ready.current && geo.index) { ready.current = true; onReady(); }
+
   });
 
   return (
@@ -159,10 +148,8 @@ export function Scene({ game, onReady, prefs }: { game: Game; onReady: () => voi
       <hemisphereLight args={["#bfdcff", "#4a3b2a", 0.5]} />
       <directionalLight ref={sun} position={[40, 40, 20]} intensity={2} />
       <pointLight ref={lamp} distance={12} decay={1.4} color="#ffc27a" />
-      <mesh ref={meshRef} geometry={geo}>
-        <meshLambertMaterial vertexColors map={tex} />
-      </mesh>
-      <mesh geometry={waterGeo}><meshPhongMaterial ref={waterMat} map={tex} vertexColors transparent opacity={0.7} shininess={95} depthWrite={false} side={THREE.DoubleSide} /></mesh>
+      <Terrain world={game.world} texture={tex} time={() => game.time} onReady={onReady} />
+      <FishSchool game={game} />
       {game.bombs.map((bomb, i) => <mesh key={i} position={[bomb.x, bomb.y, bomb.z]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color={bomb.fuse % 0.5 < 0.25 ? "#ef553b" : "#454c40"} emissive="#451509" /></mesh>)}
       {game.world.bunkers.flatMap((bunker, i) => [[bunker.x + 1.5, bunker.y + 2.5, bunker.z + 1.5], [bunker.x + 6.5, bunker.y + 2.5, bunker.z + 6.5]].map((position, j) => <pointLight key={`${i}-${j}`} position={position as [number, number, number]} intensity={12} distance={9} decay={1.5} color="#ffe0a2" />))}
       <mesh ref={hl}>

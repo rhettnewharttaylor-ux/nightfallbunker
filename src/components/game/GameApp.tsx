@@ -36,6 +36,7 @@ export default function GameApp() {
   const [locked, setLocked] = useState(false);
   const [crafting, setCrafting] = useState(false);
   const [best, setBest] = useState(0);
+  const [fps, setFps] = useState(0);
   const [touch, setTouch] = useState(false);
   const [menu, setMenu] = useState(false);
   const [code, setCode] = useState("");
@@ -198,7 +199,7 @@ export default function GameApp() {
     <div ref={wrap} className="relative h-screen w-screen select-none overflow-hidden bg-background font-body text-foreground"
       onMouseDown={onMouseDown} onContextMenu={(e) => e.preventDefault()}>
       <Canvas camera={{ fov: prefs.fov, near: 0.05, far: 120 }} dpr={prefs.quality === "eco" ? 0.75 : prefs.quality === "high" ? [1, 1.5] : [1, 1.25]}>
-        <Scene prefs={prefs} game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
+        <Scene onFps={setFps} prefs={prefs} game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
         {user && manager.online && game.status !== "title" && <Multiplayer game={game} worldId={manager.online.id} playerId={user.id} name={(user.user_metadata?.["full_name"] as string | undefined) ?? user.email?.split("@")[0] ?? "Survivor"} onRoster={setRoster} />}
       </Canvas>
       {manager.online && game.status !== "title" && roster.length > 0 && <div className="hud-panel pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 !px-3 !py-1 text-xs">Online: {roster.join(", ")}</div>}
@@ -209,7 +210,7 @@ export default function GameApp() {
       {playing && (
         <>
           {/* crosshair */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          {prefs.showCrosshair && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
             <div className="h-5 w-0.5 bg-hud-ink/80 mx-auto" style={{ marginBottom: -12 }} />
             <div className="h-0.5 w-5 bg-hud-ink/80" />
             {miningPct > 0 && (
@@ -217,7 +218,7 @@ export default function GameApp() {
                 <div className="h-full bg-primary" style={{ width: `${miningPct * 100}%` }} />
               </div>
             )}
-          </div>
+          </div>}
 
           {/* top bar */}
           <div className="pointer-events-none absolute left-4 right-4 top-4 flex items-start justify-between gap-4">
@@ -240,6 +241,7 @@ export default function GameApp() {
               </div>
             </div>
             <div className="flex max-w-sm min-w-0 flex-col items-end gap-1">
+              {(prefs.showCoords || prefs.showFps) && <div className="hud-panel text-xs">{prefs.showCoords && `X ${Math.floor(p.x)} · Y ${Math.floor(p.y)} · Z ${Math.floor(p.z)}`}{prefs.showCoords && prefs.showFps && " · "}{prefs.showFps && `${fps} FPS`}</div>}
               {game.toasts.map((t, i) => (
                 <div key={i} className="hud-panel text-sm" style={{ opacity: Math.min(1, t.t) }}>{t.text}</div>
               ))}
@@ -310,11 +312,6 @@ export default function GameApp() {
             {menuView === "settings" && <div className="mt-4 max-h-[60vh] space-y-3 overflow-y-auto text-left text-xs text-hud-ink/80">
               <Preferences value={prefs} change={changePrefs} />
               <label className="flex items-center justify-between gap-3"><span>Show item name when switching</span><input type="checkbox" checked={showLabel} onChange={(e) => toggleLabel(e.target.checked)} /></label>
-              <label className="flex items-center justify-between gap-2">Day length (this run)
-                <select className="bg-hud-track px-2 py-1" value={game.dayLen} onChange={(e) => { const d = Number(e.target.value); game.dayLen = d; game.nightLen = Math.round(d * 4 / 7); setSettings((s) => ({ ...s, dayLen: d })); }}>
-                  <option value={70}>Short</option><option value={140}>Normal</option><option value={280}>Long</option>
-                </select>
-              </label>
               <div className="space-y-3 border-t border-hud-track pt-4">
               <fieldset><legend className="mb-2 font-display">Excavation</legend><div className="flex gap-2">{(["tunnel", "room"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.digMode === mode} className={game.digMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.digMode = mode; }}>{mode === "room" ? "3×3 room" : "Walkable tunnel"}</Button>)}</div></fieldset>
               <fieldset><legend className="mb-2 font-display">Construction</legend><div className="flex flex-wrap gap-2">{(["single", "wall", "floor"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.buildMode === mode} className={game.buildMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.buildMode = mode; }}>{mode === "single" ? "1 block" : mode === "wall" ? "3×3 wall" : "3×3 floor"}</Button>)}</div></fieldset>

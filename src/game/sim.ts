@@ -49,6 +49,7 @@ export const ZOMBIE_KINDS: Record<ZombieKind, { speed: number; hp: number; dmg: 
 };
 export type Animal = { id: number; kind: "deer" | "boar"; x: number; y: number; z: number; vy: number; ground: boolean; yaw: number; hp: number; turn: number; hurt: number };
 export const SPAWN_MIN = 20, SPAWN_MAX = 30;
+export type Fish = { id: number; x: number; y: number; z: number; yaw: number; turn: number };
 type Body = { x: number; y: number; z: number; vy: number; ground: boolean };
 
 export class Game {
@@ -63,6 +64,7 @@ export class Game {
   time = 20; day = 1; nightsSurvived = 0;
   zombies: Zombie[] = [];
   animals: Animal[] = [];
+  fish: Fish[] = [];
   nextId = 1; spawnedThisNight = 0; spawnQuota = 0; spawnT = 0;
   keys = new Set<string>();
   mouseL = false;
@@ -137,7 +139,7 @@ export class Game {
     this.inv = { [PLANKS]: 6 };
     this.tools = { pick: false, sword: false };
     this.time = 12; this.day = 1; this.nightsSurvived = 0; this.kills = 0;
-    this.zombies = []; this.animals = []; this.spawnAnimals(); this.spawnQuota = 0; this.spawnedThisNight = 0;
+    this.zombies = []; this.animals = []; this.spawnAnimals(); this.spawnFish(); this.spawnQuota = 0; this.spawnedThisNight = 0;
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.keys.clear(); this.placeHeld = false; this.placeCd = 0; this.air = AIR_MAX; this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
@@ -245,6 +247,27 @@ export class Game {
       this.animals.push({ id: this.nextId++, kind, x, y, z, vy: 0, ground: false, yaw: Math.random() * 6.28, hp: kind === "deer" ? 30 : 50, turn: Math.random() * 3, hurt: 0 });
     }
   }
+  spawnFish() {
+    this.fish = [];
+    const limit = Math.min(64, Math.max(12, Math.round(this.world.w / 3)));
+    // Walk a sparse grid, not every voxel; spawn only in deep water.
+    for (let z = 2; z < this.world.d && this.fish.length < limit; z += 3) for (let x = 2; x < this.world.w && this.fish.length < limit; x += 3) {
+      if (this.world.get(x, SEA - 3, z) !== WATER || this.world.get(x, SEA - 4, z) !== WATER) continue;
+      this.fish.push({ id: this.nextId++, x: x + 0.5, y: SEA - 2.5 - (this.fish.length % 3) * 0.7, z: z + 0.5, yaw: (this.fish.length * 2.4) % (Math.PI * 2), turn: 1 + this.fish.length % 4 });
+    }
+  }
+  updateFish(dt: number) {
+    for (const fish of this.fish) {
+      fish.turn -= dt;
+      if (fish.turn <= 0) { fish.yaw += Math.sin(fish.id + this.time) * 1.2; fish.turn = 2 + fish.id % 3; }
+      const x = fish.x + Math.sin(fish.yaw) * dt * 1.1, z = fish.z + Math.cos(fish.yaw) * dt * 1.1;
+      const y = fish.y + Math.sin(this.time * 1.3 + fish.id) * dt * 0.18;
+      const wet = (nx: number, ny: number, nz: number) => this.world.get(Math.floor(nx), Math.floor(ny), Math.floor(nz)) === WATER;
+      if (wet(x - 0.15, y, z - 0.3) && wet(x + 0.15, y, z + 0.3)) { fish.x = x; fish.z = z; fish.y = y; }
+      else { fish.yaw += Math.PI * 0.65; fish.turn = 1; }
+    }
+    this.fish = this.fish.filter((fish) => this.world.get(Math.floor(fish.x), Math.floor(fish.y), Math.floor(fish.z)) === WATER);
+  }
   zombieInSight() {
     const o = this.eye(), d = this.look();
     const blockDist = this.target ? Math.hypot(this.target.x + 0.5 - o[0], this.target.y + 0.5 - o[1], this.target.z + 0.5 - o[2]) : 99;
@@ -274,7 +297,7 @@ export class Game {
     if (!this.world.inBounds(bx, by, bz) || ![AIR, WATER].includes(this.world.get(bx, by, bz))) return;
     const hit = (q: { x: number; y: number; z: number }) => q.x + PW > bx && q.x - PW < bx + 1 && q.z + PW > bz && q.z - PW < bz + 1 && q.y + PH > by && q.y < by + 1;
     if (hit(this.p) || this.zombies.some(hit)) return;
-    if (item === LADDER && ![[1,0],[-1,0],[0,1],[0,-1]].some(([ox, oz]) => this.world.solid(bx + ox!, by, bz + oz!, false))) { this.toast("Ladders must be placed against a wall"); return; }
+    if (item === LADDER && !([[1,0],[-1,0],[0,1],[0,-1]] as const).some(([ox, oz]) => this.world.solid(bx + ox, by, bz + oz, false))) { this.toast("Ladders must be placed against a wall"); return; }
     const cells: { x: number; y: number; z: number }[] = [];
     const wide = this.buildMode !== "single" && item !== BLAST_DOOR && item !== LADDER;
     for (let a = wide ? -1 : 0; a <= (wide ? 1 : 0); a++) for (let b = 0; b < (wide ? 3 : item === BLAST_DOOR ? 2 : 1); b++) {
@@ -299,7 +322,7 @@ export class Game {
       const [x, y, z] = key.split(",").map(Number);
       return x !== undefined && y !== undefined && z !== undefined && this.world.get(x, y, z) === POWER_DOOR;
     }));
-    this.powerVersion = this.world.version;
+    this.powerVersion = this.world.structureVersion;
     this.defenseParts = [];
     for (let i = 0; i < this.world.data.length; i++) {
       const block = this.world.data[i];
@@ -380,12 +403,13 @@ export class Game {
     for (const t of this.toasts) t.t -= dt;
     this.toasts = this.toasts.filter((t) => t.t > 0);
     if (this.status !== "playing" || this.paused) return;
+    this.world.stepWater(dt); this.updateFish(dt);
     const wasNight = this.isNight;
     this.time += dt;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     this.blastFlash = Math.max(0, this.blastFlash - dt);
     this.powerT -= dt;
-    if (this.powerT <= 0) { this.powerT = 0.25; if (this.powerVersion !== this.world.version) this.updatePower(); }
+    if (this.powerT <= 0) { this.powerT = 0.25; if (this.powerVersion !== this.world.structureVersion) this.updatePower(); }
     this.shots = this.shots.filter((shot) => { shot.t -= dt; return shot.t > 0; });
     this.updateTurrets(dt);
     if (!this.isNight && this.phaseLeft <= 15 && this.sirenDay !== this.day) {

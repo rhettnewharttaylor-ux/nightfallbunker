@@ -36,3 +36,6 @@ use the editor.
 
 - Defense parts and power connectivity are rebuilt only after world edits; the single simulation step handles turret cooldowns and safety checks — avoids scanning terrain every frame.
 - Development-only window.__game exposes the live game and sim(seconds), capped at 600 seconds; the canvas wrapper exposes data-scene-ready — reuses deterministic browser checks without exposing debug actions after publishing.
+
+- Water uses an edit-triggered bounded queue with saved flow levels; terrain meshes rebuild only dirty chunks and fluid edits do not invalidate power — keeps rivers responsive without whole-world scans per frame.
+- Fish simulation remains in the pure game state and snapshots; scene meshes only interpolate that state — keeps water wildlife and save compatibility testable.

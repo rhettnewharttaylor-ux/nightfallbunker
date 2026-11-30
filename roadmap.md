@@ -1,5 +1,6 @@
 # Roadmap
-- [ ] Fix account access and add password sign-in (waiting on email versus username-only choice)
+- [ ] Deep continuous rivers, swimming fish, and water filling mined shoreline gaps
+- [ ] Verify account access with email or username and password (both requested)
 - [ ] Multiplayer: invite friends to build on a shared world (UI wired; needs two-account test)
 - [x] Turrets visibly turn and shoot bullets
 - [x] Bunker defense: escalating hordes and dusk siren

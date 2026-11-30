@@ -17,6 +17,8 @@ export const snapshotSchema = z.object({
   selected: count.max(9), hotbar: z.array(count.refine((n) => HOTBAR.includes(n))).length(HOTBAR_SLOTS),
   zombies: z.array(z.object({ ...position, id: count, vy: number, hp: number, cd: number, breakT: number, ground: z.boolean(), hurt: number, yaw: number, kind: z.enum(["walker", "runner", "brute"]).optional() })).max(200),
   animals: z.array(z.object({ ...position, id: count, kind: z.enum(["deer", "boar"]), vy: number, ground: z.boolean(), yaw: number, hp: number, turn: number, hurt: number })).max(400).default([]),
+  fish: z.array(z.object({ ...position, id: count, yaw: number, turn: number })).max(64).optional(),
+  waterFlow: z.array(z.tuple([count.max(256 * 256 * H - 1), count.min(1).max(7)])).max(256 * 256 * H).default([]),
   sirenDay: count.default(0),
   nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
   air: number.min(0).max(10), digMode: z.enum(["tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
@@ -40,6 +42,7 @@ export function snapshotGame(g: Game): WorldSnapshot {
   }
   return snapshotSchema.parse({
     version: 1, size, seed: g.seed, dayLen: g.dayLen, blocks, bunkers: g.world.bunkers,
+    fish: g.fish, waterFlow: [...g.world.waterLevels],
     p: g.p, inv: g.inv, tools: g.tools, time: g.time, day: g.day, nightsSurvived: g.nightsSurvived,
     kills: g.kills, selected: g.selected, hotbar: g.hotbar, zombies: g.zombies, animals: g.animals, nextId: g.nextId,
     sirenDay: g.sirenDay, spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
@@ -53,9 +56,10 @@ export function restoreGame(g: Game, input: unknown) {
   g.start(s.seed, { size: s.size, dayLen: s.dayLen });
   let offset = 0;
   for (const [block, length] of s.blocks) { g.world.data.fill(block, offset, offset + length); offset += length; }
-  g.world.bunkers = s.bunkers; g.world.version++;
-  const { version, seed, size, blocks, bunkers, dayLen, ...state } = s;
+  g.world.bunkers = s.bunkers; g.world.waterLevels = new Map(s.waterFlow); g.world.invalidateMeshes(); g.world.resumeWater();
+  const { version, seed, size, blocks, bunkers, dayLen, fish, waterFlow, ...state } = s;
   Object.assign(g, state);
+  if (fish) g.fish = fish; else g.spawnFish();
   g.status = s.p.health > 0 ? "playing" : "dead";
   g.paused = false; g.clearInput(); g.events = []; g.toasts = [];
   g.updatePower();
