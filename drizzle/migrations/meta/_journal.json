@@ -15,6 +15,20 @@
       "when": 1795963746977,
       "tag": "0001_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796070162675,
+      "tag": "0002_username_password_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796070186163,
+      "tag": "0003_create_signup_username",
+      "breakpoints": true
     }
   ]
 }

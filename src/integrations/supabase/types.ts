@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      login_attempts: {
+        Row: {
+          attempts: number
+          bucket: string
+          started_at: string
+        }
+        Insert: {
+          attempts?: number
+          bucket: string
+          started_at?: string
+        }
+        Update: {
+          attempts?: number
+          bucket?: string
+          started_at?: string
+        }
+        Relationships: []
+      }
+      login_names: {
+        Row: {
+          user_id: string
+          username: string
+        }
+        Insert: {
+          user_id: string
+          username: string
+        }
+        Update: {
+          user_id?: string
+          username?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "login_names_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           display_name: string
@@ -108,6 +149,7 @@ export type Database = {
     }
     Functions: {
       join_world: { Args: { code: string }; Returns: string }
+      resolve_login_name: { Args: { handle: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
