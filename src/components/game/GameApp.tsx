@@ -5,6 +5,7 @@ import { TouchControls } from "./TouchControls";
 import { BunkerMap } from "./BunkerMap";
 import { Inventory } from "./Inventory";
 import { AccountWorlds } from "./AccountWorlds";
+import { Multiplayer } from "./Multiplayer";
 import { useWorldManager } from "./useWorldManager";
 import { Preferences } from "./GamePreferences";
 import { defaultPreferences, preferencesSchema, type GamePreferences } from "@/game/preferences";
@@ -25,6 +26,7 @@ export default function GameApp() {
   const game = useMemo(() => new Game(), []);
   const manager = useWorldManager(game);
   const { user } = useAccount();
+  const [roster, setRoster] = useState<string[]>([]);
   const [account, setAccount] = useState(false);
   const [inventory, setInventory] = useState(false);
   const overlayRef = useRef({ account, inventory });
@@ -197,7 +199,9 @@ export default function GameApp() {
       onMouseDown={onMouseDown} onContextMenu={(e) => e.preventDefault()}>
       <Canvas camera={{ fov: prefs.fov, near: 0.05, far: 120 }} dpr={prefs.quality === "eco" ? 0.75 : prefs.quality === "high" ? [1, 1.5] : [1, 1.25]}>
         <Scene prefs={prefs} game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
+        {user && manager.online && game.status !== "title" && <Multiplayer game={game} worldId={manager.online.id} playerId={user.id} name={(user.user_metadata?.["full_name"] as string | undefined) ?? user.email?.split("@")[0] ?? "Survivor"} onRoster={setRoster} />}
       </Canvas>
+      {manager.online && game.status !== "title" && roster.length > 0 && <div className="hud-panel pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 !px-3 !py-1 text-xs">Online: {roster.join(", ")}</div>}
 
       {game.blastFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-primary/30" />}
       {game.hurtFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-destructive/30" />}

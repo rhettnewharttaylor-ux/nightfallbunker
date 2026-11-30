@@ -8,12 +8,13 @@ import { snapshotGame } from "@/game/saves";
 import type { Game } from "@/game/sim";
 import type { useWorldManager } from "./useWorldManager";
 import { Button } from "@/components/ui/button";
-import { Trash2, FolderOpen, Save, X } from "lucide-react";
+import { Trash2, FolderOpen, Save, X, UserPlus, LogOut } from "lucide-react";
 
 export function AccountWorlds({ game, manager, close, onOpened }: { game: Game; manager: ReturnType<typeof useWorldManager>; close: () => void; onOpened: () => void }) {
   const { user, loading, signOut } = useAccount();
   const [error, setError] = useState(""); const [authBusy, setAuthBusy] = useState(false);
   const [draftName, setDraftName] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const queryClient = useQueryClient();
   const fetchProfile = useServerFn(getProfile), editProfile = useServerFn(updateProfile);
   const profile = useQuery({ queryKey: ["profile", user?.id], queryFn: () => fetchProfile(), enabled: !!user, retry: 1 });
@@ -48,13 +49,24 @@ export function AccountWorlds({ game, manager, close, onOpened }: { game: Game; 
           <Button type="submit" disabled={profile.isPending}>Save name</Button>
         </form>
         {profile.isError && <p role="alert" className="text-sm text-destructive">{profile.error.message}</p>}
-        {game.status !== "title" && <div className="my-4 border-y border-hud-track py-4"><label className="text-xs">Current world<input aria-label="World name" maxLength={60} className="my-2 h-10 w-full bg-hud-track px-3 text-base" value={manager.name} onChange={(e) => manager.setName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label><Button className="w-full" disabled={manager.pending} onClick={() => void manager.save()}><Save />{manager.pending ? "Saving…" : "Save world"}</Button><p className="mt-2 text-xs text-hud-ink/70">Autosaves every minute while playing.</p></div>}
+        {game.status !== "title" && <div className="my-4 border-y border-hud-track py-4"><label className="text-xs">Current world<input aria-label="World name" maxLength={60} className="my-2 h-10 w-full bg-hud-track px-3 text-base" value={manager.name} onChange={(e) => manager.setName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label><Button className="w-full" disabled={manager.pending} onClick={() => void manager.save()}><Save />{manager.pending ? "Saving…" : "Save world"}</Button><p className="mt-2 text-xs text-hud-ink/70">Autosaves every minute while playing.</p>
+          {!(manager.online && !manager.online.host) && <Button variant="outline" className="mt-2 w-full text-hud-ink" disabled={manager.pending} onClick={() => void manager.invite()}><UserPlus />Invite friends</Button>}
+          {manager.online?.code && <p className="mt-2 text-sm">Invite code: <strong className="font-display tracking-widest">{manager.online.code}</strong></p>}</div>}
+        <form className="my-4 flex items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await manager.join(code)) { setCode(""); onOpened(); } }}>
+          <label className="min-w-0 flex-1 text-xs">Join with invite code<input aria-label="Invite code" maxLength={12} required className="mt-1 h-10 w-full bg-hud-track px-3 text-base uppercase" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /></label>
+          <Button type="submit" disabled={manager.pending || code.trim().length < 4}>Join</Button>
+        </form>
         <h3 className="mb-3 font-display text-sm">Saved worlds</h3>
         {manager.worlds.isPending ? <p>Loading worlds…</p> : manager.worlds.isError ? <div><p role="alert">Could not load your worlds.</p><Button variant="ghost" onClick={() => void manager.worlds.refetch()}>Retry</Button></div> : manager.worlds.data?.length === 0 ? <p className="my-5 text-sm text-hud-ink/70">No saved worlds yet.</p> : <div className="space-y-2">{manager.worlds.data?.map((world) => <div key={world.id} className="flex items-center gap-2 border-b border-hud-track py-3">
           <div className="min-w-0 flex-1"><p className="break-words font-display text-sm">{world.name}</p><p className="text-xs text-hud-ink/70">Day {world.day} · {world.size} · {new Date(world.updated_at).toLocaleDateString()}</p></div>
           <Button variant="ghost" size="icon" className="text-hud-ink" aria-label={`Open ${world.name}`} disabled={manager.pending} onClick={async () => { if (await manager.open(world.id)) onOpened(); }}><FolderOpen /></Button>
           <Button variant="ghost" size="icon" className="text-hud-ink" aria-label={`Delete ${world.name}`} disabled={manager.pending} onClick={() => void manager.remove(world.id)}><Trash2 /></Button>
         </div>)}</div>}
+        {!!manager.shared.data?.length && <><h3 className="mb-3 mt-5 font-display text-sm">Shared with you</h3><div className="space-y-2">{manager.shared.data.map((world) => <div key={world.id} className="flex items-center gap-2 border-b border-hud-track py-3">
+          <div className="min-w-0 flex-1"><p className="break-words font-display text-sm">{world.name}</p><p className="text-xs text-hud-ink/70">Day {world.day} · {world.size}</p></div>
+          <Button variant="ghost" size="icon" className="text-hud-ink" aria-label={`Open ${world.name}`} disabled={manager.pending} onClick={async () => { if (await manager.open(world.id)) onOpened(); }}><FolderOpen /></Button>
+          <Button variant="ghost" size="icon" className="text-hud-ink" aria-label={`Leave ${world.name}`} onClick={() => void manager.leave(world.id)}><LogOut /></Button>
+        </div>)}</div></>}
         <Button variant="ghost" className="mt-5 w-full text-hud-ink" disabled={authBusy || manager.pending} onClick={() => void logout()}>Sign out{game.status !== "title" ? " & save" : ""}</Button>
       </>}
       {(error || manager.message) && <p className="mt-3 break-words text-sm text-hud-ink" role="status">{error || manager.message}</p>}
