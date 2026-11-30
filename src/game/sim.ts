@@ -1,7 +1,7 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
 import { poweredNetwork } from "./power";
 import { clearShot, enclosedRoom, hordeQuota, hordeSpeed, SLEEP_SAFE_RADIUS, TURRET_DAMAGE, TURRET_INTERVAL, TURRET_RANGE } from "./defense";
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, setMapSize, MAP_SIZES, type MapSize } from "./world";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, GLASS, STONE_BRICKS, IRON_BARS, TORCH, SAND, setMapSize, MAP_SIZES, type MapSize } from "./world";
 export type WorldSettings = { seed: string; size: MapSize; dayLen: number; creative?: boolean };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
@@ -10,7 +10,7 @@ const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DRO
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH];
 export const HOTBAR_SLOTS = 10;
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
@@ -37,6 +37,10 @@ export const RECIPES: Recipe[] = [
   { id: "wood-barricade", label: "Wood barricade ×2", out: WOOD_BARRICADE, qty: 2, cost: [[PLANKS, 4]], hint: "Blocks zombies; firing slits let turret shots through." },
   { id: "steel-barricade", label: "Steel barricade ×2", out: STEEL_BARRICADE, qty: 2, cost: [[STEEL, 3], [ORE, 1]], hint: "Stronger firing-slit protection for your bunker." },
   { id: "bed", label: "Bunker cot", out: BED, qty: 1, cost: [[PLANKS, 4], [LEAVES, 6]], hint: "Sleep until dawn only in a sealed room with no nearby zombies." },
+  { id: "glass", label: "Glass ×4", out: GLASS, qty: 4, cost: [[SAND, 2]], hint: "Clear windows for your bunker." },
+  { id: "stone-bricks", label: "Stone bricks ×4", out: STONE_BRICKS, qty: 4, cost: [[STONE, 4]], hint: "Strong patterned masonry." },
+  { id: "iron-bars", label: "Iron bars ×4", out: IRON_BARS, qty: 4, cost: [[STEEL, 2]], hint: "Metal bars for protected windows." },
+  { id: "torch", label: "Torch ×4", out: TORCH, qty: 4, cost: [[PLANKS, 1], [LEAVES, 1]], hint: "Warm light without electricity." },
   { id: "pick", label: "Pickaxe", out: PICKAXE, qty: 1, cost: [[PLANKS, 3], [STONE, 2]], tool: true, hint: "Mine twice as fast." },
   { id: "sword", label: "Sword", out: SWORD, qty: 1, cost: [[PLANKS, 2], [ORE, 3]], tool: true, hint: "Hit zombies 2.5× harder." },
   { id: "bandage", label: "Bandage", out: BANDAGE, qty: 1, cost: [[LEAVES, 3]], hint: "Press H to heal 40." },
@@ -100,13 +104,14 @@ export class Game {
   placeHeld = false; placeCd = 0;
   /** Seconds of breath left underwater (max AIR_MAX). */
   air = AIR_MAX;
-  digMode: "tunnel" | "room" = "tunnel";
+  digMode: "single" | "tunnel" | "room" = "single";
   buildMode: "single" | "wall" | "floor" = "single";
   sandbox = false;
   creative = false;
   powered = new Set<string>();
   powerT = 0;
   defenseParts: { x: number; y: number; z: number; block: number; key: string }[] = [];
+  decorParts: { x: number; y: number; z: number; block: number; key: string }[] = [];
   turretCooldowns = new Map<string, number>();
   turretAim = new Map<string, number>();
   shots: { from: [number, number, number]; to: [number, number, number]; t: number }[] = [];
@@ -143,6 +148,7 @@ export class Game {
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.keys.clear(); this.placeHeld = false; this.placeCd = 0; this.air = AIR_MAX; this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
+    this.digMode = "single"; this.buildMode = "single";
     this.selected = 0; this.hotbar = HOTBAR.slice(0, HOTBAR_SLOTS); this.bombs = []; this.blastFlash = 0;
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
     this.creative = !!opts.creative; this.powered = new Set(); this.powerT = 0;
@@ -323,12 +329,14 @@ export class Game {
       return x !== undefined && y !== undefined && z !== undefined && this.world.get(x, y, z) === POWER_DOOR;
     }));
     this.powerVersion = this.world.structureVersion;
-    this.defenseParts = [];
+    this.defenseParts = []; this.decorParts = [];
     for (let i = 0; i < this.world.data.length; i++) {
       const block = this.world.data[i];
-      if (block === undefined || ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED].includes(block)) continue;
+      if (block === undefined || ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, IRON_BARS, TORCH].includes(block)) continue;
       const x = i % this.world.w, z = Math.floor(i / this.world.w) % this.world.d, y = Math.floor(i / (this.world.w * this.world.d));
-      this.defenseParts.push({ x, y, z, block, key: `${x},${y},${z}` });
+      const part = { x, y, z, block, key: `${x},${y},${z}` };
+      if (block === IRON_BARS || block === TORCH) this.decorParts.push(part);
+      else this.defenseParts.push(part);
     }
     const keys = new Set(this.defenseParts.filter((part) => part.block === TURRET).map((part) => part.key));
     for (const key of this.turretCooldowns.keys()) if (!keys.has(key)) { this.turretCooldowns.delete(key); this.turretAim.delete(key); }
@@ -379,7 +387,7 @@ export class Game {
     const { x, y, z, n } = this.target;
     const blocks = [{ x, y, z }];
     // Collect liquids one cell at a time without digging the nearby shore.
-    if ([WATER, LAVA].includes(this.world.get(x, y, z))) return blocks;
+    if (this.digMode === "single" || [WATER, LAVA].includes(this.world.get(x, y, z))) return blocks;
     const feet = Math.floor(this.p.y + 0.01);
     if (this.digMode === "room" && n[1] === 0) {
       const room: { x: number; y: number; z: number }[] = [];

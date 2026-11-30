@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Game, HOTBAR, HOTBAR_SLOTS } from "./sim";
-import { H, MAP_SIZES } from "./world";
+import { H, MAP_SIZES, BLOCKS } from "./world";
 
 const number = z.number().finite();
 const count = number.int().nonnegative().max(1e9);
@@ -9,7 +9,7 @@ const bunker = z.object({ ...position, entrance: z.tuple([number, number, number
 export const snapshotSchema = z.object({
   version: z.literal(1), seed: number.int().nonnegative().max(0xffffffff), size: z.enum(["small", "medium", "large", "huge", "colossal"]),
   dayLen: number.min(30).max(1000),
-  blocks: z.array(z.tuple([count.max(30), count.positive()])).max(256 * 256 * H),
+  blocks: z.array(z.tuple([count.refine((id) => id === 0 || Boolean(BLOCKS[id]), "Unknown block"), count.positive()])).max(256 * 256 * H),
   bunkers: z.array(bunker).max(100),
   p: z.object({ ...position, vy: number, ground: z.boolean(), yaw: number, pitch: number, health: number.min(0).max(100) }),
   inv: z.record(z.string(), count), tools: z.object({ pick: z.boolean(), sword: z.boolean() }),
@@ -21,7 +21,7 @@ export const snapshotSchema = z.object({
   waterFlow: z.array(z.tuple([count.max(256 * 256 * H - 1), count.min(1).max(7)])).max(256 * 256 * H).default([]),
   sirenDay: count.default(0),
   nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
-  air: number.min(0).max(10), digMode: z.enum(["tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
+  air: number.min(0).max(10), digMode: z.enum(["single", "tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
   sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(), creative: z.boolean().default(false),
   bombs: z.array(z.object({ ...position, fuse: number.min(0).max(3) })).max(1000),
 }).superRefine((s, ctx) => {

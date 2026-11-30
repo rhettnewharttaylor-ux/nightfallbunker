@@ -17,8 +17,9 @@ export const VENT = 18, BLAST_DOOR = 19, CONCRETE = 20;
 export const SHRUB = 21;
 export const GENERATOR = 22, WIRE = 23, POWER_LAMP = 24, POWER_DOOR = 25, SHOCK_FENCE = 26;
 export const TURRET = 27, WOOD_BARRICADE = 28, STEEL_BARRICADE = 29, BED = 30;
+export const GLASS = 31, STONE_BRICKS = 32, IRON_BARS = 33, TORCH = 34;
 /** Blocks you can walk through. */
-export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE, BED]);
+export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE, BED, TORCH]);
 /** Blocks the crosshair passes through. */
 export const FLUID = new Set([WATER, LAVA]);
 
@@ -52,6 +53,10 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [TURRET]: { name: "Sentry turret", color: [0.42, 0.53, 0.48], hardness: 3, hp: 35 },
   [WOOD_BARRICADE]: { name: "Wood barricade", color: [0.66, 0.48, 0.29], hardness: 1, hp: 12 },
   [STEEL_BARRICADE]: { name: "Steel barricade", color: [0.54, 0.65, 0.67], hardness: 3, hp: 42 },
+  [GLASS]: { name: "Glass", color: [0.72, 0.91, 0.95], hardness: 0.4, hp: 2 },
+  [STONE_BRICKS]: { name: "Stone bricks", color: [0.58, 0.61, 0.63], hardness: 2, hp: 12 },
+  [IRON_BARS]: { name: "Iron bars", color: [0.58, 0.67, 0.7], hardness: 3, hp: 28 },
+  [TORCH]: { name: "Torch", color: [1, 0.72, 0.22], hardness: 0.2, hp: 2 },
   [BED]: { name: "Bunker cot", color: [0.38, 0.52, 0.39], hardness: 0.8, hp: 5 },
 };
 
@@ -290,19 +295,19 @@ const FACES: { n: [number, number, number]; c: [number, number, number][]; shade
   { n: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], shade: 0.7 },
 ];
 
-export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds = { x: 0, z: 0, width: w.w, depth: w.d }) {
+export function buildMesh(w: World, layer: "solid" | "water" | "glass" = "solid", bounds = { x: 0, z: 0, width: w.w, depth: w.d }) {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], ind: number[] = [];
   for (let y = 0; y < H; y++) for (let z = bounds.z; z < Math.min(w.d, bounds.z + bounds.depth); z++) for (let x = bounds.x; x < Math.min(w.w, bounds.x + bounds.width); x++) {
     const b = w.data[w.idx(x, y, z)] as number;
-    if (!b || (layer === "water" ? b !== WATER : b === WATER)) continue;
+    if (!b || (layer === "water" ? b !== WATER : layer === "glass" ? b !== GLASS : b === WATER || b === GLASS)) continue;
     const block = BLOCKS[b];
     if (!block) continue;
-    if ([TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED].includes(b)) continue;
+    if ([TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, IRON_BARS, TORCH].includes(b)) continue;
     const base = block.color;
     const tint = b === LAMP || b === LAVA ? 1.15 : 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
       const nb = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      if (nb !== AIR && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB) && ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED].includes(nb)) continue;
+      if (nb !== AIR && !(nb === GLASS && b !== GLASS) && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB) && ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, IRON_BARS, TORCH].includes(nb)) continue;
       if (f.n[1] === -1 && y === 0) continue;
       const i0 = pos.length / 3;
       let s = f.shade * tint;
@@ -317,8 +322,8 @@ export function buildMesh(w: World, layer: "solid" | "water" = "solid", bounds =
         nor.push(f.n[0], f.n[1], f.n[2]);
         col.push(c[0] * s, c[1] * s, c[2] * s);
       }
-      const tile = b === GENERATOR ? 12 : b === SHOCK_FENCE ? 13 : b === WIRE ? 14 : b === VENT ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
-      uv.push(tile / 15, 0, tile / 15, 1, (tile + 1) / 15, 1, (tile + 1) / 15, 0);
+      const tile = b === GLASS ? 15 : b === STONE_BRICKS ? 16 : b === GENERATOR ? 12 : b === SHOCK_FENCE ? 13 : b === WIRE ? 14 : b === VENT ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
+      uv.push(tile / 17, 0, tile / 17, 1, (tile + 1) / 17, 1, (tile + 1) / 17, 0);
       ind.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
     }
   }
@@ -335,7 +340,7 @@ export function raycast(w: World, o: [number, number, number], d: [number, numbe
   let n: [number, number, number] = [0, 0, 0];
   let t = 0;
   while (t <= max) {
-    if (!PASSABLE.has(w.get(x, y, z)) || (includeFluids && FLUID.has(w.get(x, y, z))) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB || w.get(x, y, z) === BED || w.get(x, y, z) === SHOCK_FENCE) return { x, y, z, n, dist: t };
+    if (!PASSABLE.has(w.get(x, y, z)) || (includeFluids && FLUID.has(w.get(x, y, z))) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB || w.get(x, y, z) === BED || w.get(x, y, z) === SHOCK_FENCE || w.get(x, y, z) === TORCH) return { x, y, z, n, dist: t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }

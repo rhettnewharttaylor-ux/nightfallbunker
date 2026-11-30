@@ -5,6 +5,8 @@ import { TouchControls } from "./TouchControls";
 import { BunkerMap } from "./BunkerMap";
 import { Inventory } from "./Inventory";
 import { AccountWorlds } from "./AccountWorlds";
+import { GameChat } from "./GameChat";
+import { nextCameraView } from "@/game/camera";
 import { Multiplayer } from "./Multiplayer";
 import { useWorldManager } from "./useWorldManager";
 import { Preferences } from "./GamePreferences";
@@ -29,6 +31,12 @@ export default function GameApp() {
   const [roster, setRoster] = useState<string[]>([]);
   const [account, setAccount] = useState(false);
   const [inventory, setInventory] = useState(false);
+  const typingRef = useRef(false);
+  const onChatTyping = useCallback((typing: boolean) => {
+    typingRef.current = typing; game.clearInput();
+    if (typing) { game.paused = true; document.exitPointerLock(); }
+    else game.paused = overlayRef.current.account || overlayRef.current.inventory;
+  }, [game]);
   const overlayRef = useRef({ account, inventory });
   overlayRef.current = { account, inventory };
   const wrap = useRef<HTMLDivElement>(null);
@@ -91,7 +99,7 @@ export default function GameApp() {
     };
     const kd = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && (e.target.closest("input, select, textarea, form") || e.target.isContentEditable)) return;
-      if (overlayRef.current.account) return;
+      if (overlayRef.current.account || typingRef.current) return;
       if (e.code === "KeyF" && !e.repeat && game.status === "playing") {
         e.preventDefault(); game.clearInput();
         setInventory((open) => { game.paused = !open; if (!open) document.exitPointerLock(); else if (!touch) lock(); return !open; });
@@ -111,6 +119,7 @@ export default function GameApp() {
         setMenu((m) => { game.paused = !m; if (!m) { game.clearInput(); setCrafting(false); document.exitPointerLock(); } return !m; });
         return;
       }
+      if (e.code === "F5" && !e.repeat) { e.preventDefault(); const value = { ...prefsRef.current, cameraView: nextCameraView(prefsRef.current.cameraView) }; setPrefs(value); localStorage.setItem("nightfall-prefs", JSON.stringify(value)); return; }
       if (game.paused && e.code !== "KeyC" && e.code !== "Tab") return;
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (e.code === "KeyG" && !e.repeat) { game.mouseL = true; game.attackClick(); }
@@ -122,7 +131,7 @@ export default function GameApp() {
       }
       if (e.code === "KeyV" && !e.repeat) game.sleep();
       if (e.code === "KeyH") game.useBandage();
-      if (e.code === "KeyX") game.digMode = game.digMode === "room" ? "tunnel" : "room";
+      if (e.code === "KeyX" && !e.repeat) game.digMode = game.digMode === "single" ? "tunnel" : game.digMode === "tunnel" ? "room" : "single";
       if (e.code === "KeyB") game.buildMode = game.buildMode === "single" ? "wall" : game.buildMode === "wall" ? "floor" : "single";
       const n = Number(e.key);
       if (n >= 1 && n <= HOTBAR_SLOTS) game.selected = n - 1;
@@ -160,7 +169,7 @@ export default function GameApp() {
   const onMouseDown = (e: React.MouseEvent) => {
     unlockAudio();
     if (game.status !== "playing" || touch) return;
-    if (crafting || menu || inventory || account) return;
+    if (crafting || menu || inventory || account || typingRef.current) return;
     if (!document.pointerLockElement) lock();
     if (e.button === 0) { game.mouseL = true; game.attackClick(); }
     if (e.button === 2) { game.placeHeld = true; game.placeCd = 0; }
@@ -204,13 +213,15 @@ export default function GameApp() {
       </Canvas>
       {manager.online && game.status !== "title" && roster.length > 0 && <div className="hud-panel pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 !px-3 !py-1 text-xs">Online: {roster.join(", ")}</div>}
 
+      {user && manager.online && playing && !menu && !inventory && !account && !crafting && <GameChat key={manager.online.id} worldId={manager.online.id} playerId={user.id} onTyping={onChatTyping} />}
+
       {game.blastFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-primary/30" />}
       {game.hurtFlash > 0 && <div className="pointer-events-none absolute inset-0 bg-destructive/30" />}
 
       {playing && (
         <>
           {/* crosshair */}
-          {prefs.showCrosshair && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          {prefs.showCrosshair && prefs.cameraView !== "third-front" && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
             <div className="h-5 w-0.5 bg-hud-ink/80 mx-auto" style={{ marginBottom: -12 }} />
             <div className="h-0.5 w-5 bg-hud-ink/80" />
             {miningPct > 0 && (
@@ -255,7 +266,7 @@ export default function GameApp() {
             </div>
             <div className="max-w-full text-center text-xs text-hud-ink/80 drop-shadow">
               Fiber {game.count(LEAVES)} · Ore {game.count(ORE)} · Bandages {game.count(BANDAGE)}
-               · {game.digMode === "room" ? "Room dig" : "Tunnel dig"} · {game.buildMode}
+               · {game.digMode === "single" ? "1-block dig" : game.digMode === "room" ? "Room dig" : "Tunnel dig"} · {game.buildMode}
               {game.tools.pick && " · ⛏"}{game.tools.sword && " · 🗡"}
             </div>
             <div className="flex max-w-full items-center gap-1 hud-panel !bg-hud/40 !p-1.5 backdrop-blur-[2px]">
@@ -313,7 +324,7 @@ export default function GameApp() {
               <Preferences value={prefs} change={changePrefs} />
               <label className="flex items-center justify-between gap-3"><span>Show item name when switching</span><input type="checkbox" checked={showLabel} onChange={(e) => toggleLabel(e.target.checked)} /></label>
               <div className="space-y-3 border-t border-hud-track pt-4">
-              <fieldset><legend className="mb-2 font-display">Excavation</legend><div className="flex gap-2">{(["tunnel", "room"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.digMode === mode} className={game.digMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.digMode = mode; }}>{mode === "room" ? "3×3 room" : "Walkable tunnel"}</Button>)}</div></fieldset>
+              <fieldset><legend className="mb-2 font-display">Excavation</legend><div className="flex flex-wrap gap-2">{(["single", "tunnel", "room"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.digMode === mode} className={game.digMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.digMode = mode; }}>{mode === "single" ? "1 block" : mode === "room" ? "3×3 room" : "Walkable tunnel"}</Button>)}</div></fieldset>
               <fieldset><legend className="mb-2 font-display">Construction</legend><div className="flex flex-wrap gap-2">{(["single", "wall", "floor"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.buildMode === mode} className={game.buildMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.buildMode = mode; }}>{mode === "single" ? "1 block" : mode === "wall" ? "3×3 wall" : "3×3 floor"}</Button>)}</div></fieldset>
               <h3 className="font-display">Codes</h3>
               {!game.sandbox ? <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else setCodeError(""); }}>

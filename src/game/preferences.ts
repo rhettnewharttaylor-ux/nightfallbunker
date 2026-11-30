@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { CAMERA_VIEWS } from "./camera";
 
 export const preferencesSchema = z.object({
+  cameraView: z.enum(CAMERA_VIEWS).default("first"),
   fov: z.number().min(60).max(100).default(75),
   sensitivity: z.number().min(0.5).max(2.5).default(1),
   volume: z.number().min(0).max(1).default(0.35),

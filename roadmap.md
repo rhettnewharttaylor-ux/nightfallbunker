@@ -1,4 +1,6 @@
 # Roadmap
+- [ ] Priority 1: in-game multiplayer chat
+- [ ] Default single-block mining, first/third-person camera settings, and more building blocks
 - [ ] Deep continuous rivers, swimming fish, and water filling mined shoreline gaps
 - [ ] Verify account access with email or username and password (both requested)
 - [ ] Multiplayer: invite friends to build on a shared world (UI wired; needs two-account test)

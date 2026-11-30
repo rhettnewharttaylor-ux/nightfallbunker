@@ -8,19 +8,21 @@ import { playEvent } from "./audio";
 import { DefenseParts } from "./DefenseParts";
 import { Terrain } from "./Terrain";
 import { FishSchool } from "./Fish";
+import { cameraPose } from "@/game/camera";
+import { WorldDetails, LocalSurvivor } from "./WorldDetails";
 
 function makeTexture() {
   const c = document.createElement("canvas");
-  c.width = 240; c.height = 16;
+  c.width = 272; c.height = 16;
   const g = c.getContext("2d");
   if (!g) return new THREE.Texture();
-  for (let x = 0; x < 240; x++) for (let y = 0; y < 16; y++) {
+  for (let x = 0; x < 272; x++) for (let y = 0; y < 16; y++) {
     const v = 200 + Math.floor(Math.random() * 55);
     g.fillStyle = `rgb(${v},${v},${v})`;
     g.fillRect(x, y, 1, 1);
   }
   g.fillStyle = "rgba(0,0,0,0.18)";
-  for (let tile = 0; tile < 15; tile++) { g.fillRect(tile * 16, 15, 16, 1); g.fillRect(tile * 16 + 15, 0, 1, 16); }
+  for (let tile = 0; tile < 17; tile++) { g.fillRect(tile * 16, 15, 16, 1); g.fillRect(tile * 16 + 15, 0, 1, 16); }
   // Grilles, door braces, and panel seams share a compact voxel texture atlas.
   g.fillStyle = "rgba(0,0,0,0.72)";
   for (let y = 3; y <= 12; y += 3) g.fillRect(19, y, 10, 2);
@@ -53,6 +55,13 @@ function makeTexture() {
   // Copper wire: coiled cable lines.
   g.fillStyle = "rgba(0,0,0,0.35)"; for (let y = 1; y < 16; y += 3) g.fillRect(224, y, 16, 1);
   g.fillStyle = "rgba(255,255,255,0.35)"; for (let y = 2; y < 16; y += 3) g.fillRect(224, y, 16, 1);
+  // Clear window border and pale stone-brick mortar.
+  g.fillStyle = "rgba(255,255,255,0.85)";
+  g.fillRect(240, 0, 16, 1); g.fillRect(240, 15, 16, 1); g.fillRect(240, 0, 1, 16); g.fillRect(255, 0, 1, 16);
+  g.fillRect(243, 3, 2, 5); g.fillRect(246, 9, 3, 1);
+  g.fillStyle = "rgba(0,0,0,0.45)";
+  for (const y of [3, 7, 11, 15]) g.fillRect(256, y, 16, 1);
+  for (let y = 0; y < 16; y += 4) g.fillRect(256 + (y % 8 ? 4 : 11), y, 1, 3);
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -91,8 +100,11 @@ export function Scene({ game, onReady, prefs, onFps }: { game: Game; onReady: ()
     frameStats.current.frames++; frameStats.current.elapsed += delta;
     if (frameStats.current.elapsed >= 1) { onFps?.(Math.round(frameStats.current.frames / frameStats.current.elapsed)); frameStats.current = { frames: 0, elapsed: 0 }; }
     const [ex, ey, ez] = game.eye();
-    camera.position.set(ex, ey, ez);
-    camera.rotation.set(game.p.pitch, game.p.yaw, 0);
+    const view = prefs?.cameraView ?? "first";
+    const pose = cameraPose(game.world, [ex, ey, ez], game.look(), view);
+    camera.position.set(...pose.position);
+    if (view === "first" || pose.distance < 0.3) camera.rotation.set(-game.p.pitch, game.p.yaw, 0);
+    else camera.lookAt(...pose.target);
 
     const dk = game.darkness;
     const t = (game.time % game.cycle) / game.dayLen;
@@ -144,6 +156,8 @@ export function Scene({ game, onReady, prefs, onFps }: { game: Game; onReady: ()
   return (
     <>
       <DefenseParts game={game} />
+      <WorldDetails game={game} />
+      <LocalSurvivor game={game} view={prefs?.cameraView ?? "first"} />
       <ambientLight ref={amb} intensity={0.8} color="#cfd8ff" />
       <hemisphereLight args={["#bfdcff", "#4a3b2a", 0.5]} />
       <directionalLight ref={sun} position={[40, 40, 20]} intensity={2} />

@@ -31,13 +31,16 @@ describe("survival mechanics", () => {
     g.world.set(32, 12, 31, WATER); g.world.set(32, 11, 31, WATER);
     g.world.set(32, 12, 30, STONE);
     g.mouseL = true; run(g, 0.55); g.mouseL = false;
-    expect(g.world.get(32, 12, 31)).toBe(AIR);
+    // The mined source is collected; adjacent water may flow back into its gap.
+    expect(g.world.get(32, 12, 31)).toBe(WATER);
+    expect(g.world.waterLevels.get(g.world.idx(32, 12, 31))).toBeGreaterThan(0);
     expect(g.world.get(32, 11, 31)).toBe(WATER);
     expect(g.world.get(32, 12, 30)).toBe(STONE);
     expect(g.count(WATER)).toBe(1);
     expect(g.equip(WATER, 0)).toBe(true);
     g.target = { x: 32, y: 12, z: 30, n: [0, 0, 1] }; g.place();
     expect(g.world.get(32, 12, 31)).toBe(WATER);
+    expect(g.world.waterLevels.has(g.world.idx(32, 12, 31))).toBe(false);
     expect(g.count(WATER)).toBe(0);
     expect(g.world.solid(32, 12, 31)).toBe(false);
   });

@@ -39,3 +39,6 @@ use the editor.
 
 - Water uses an edit-triggered bounded queue with saved flow levels; terrain meshes rebuild only dirty chunks and fluid edits do not invalidate power — keeps rivers responsive without whole-world scans per frame.
 - Fish simulation remains in the pure game state and snapshots; scene meshes only interpolate that state — keeps water wildlife and save compatibility testable.
+
+- Camera poses and obstruction checks stay in the pure game module; camera views are device preferences, not world rules, so switching perspectives cannot alter mining or saves.
+- World chat uses membership-scoped rows and INSERT-only realtime updates; the database stamps sender names and enforces message length/cooldown to prevent impersonation and cross-world access.

@@ -96,6 +96,41 @@ export type Database = {
           },
         ]
       }
+      world_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          sender_name: string
+          user_id: string
+          world_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          sender_name?: string
+          user_id?: string
+          world_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          sender_name?: string
+          user_id?: string
+          world_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "world_messages_world_id_fkey"
+            columns: ["world_id"]
+            isOneToOne: false
+            referencedRelation: "world_saves"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       world_saves: {
         Row: {
           created_at: string

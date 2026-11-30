@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Game } from "@/game/sim";
-import { HOTBAR } from "@/game/sim";
+import { Button } from "@/components/ui/button";
 
 /** On-screen controls for phones/tablets: drag to look, stick to move, buttons for actions. */
 export function TouchControls({ game, onCraft }: { game: Game; onCraft: () => void }) {
@@ -46,16 +46,16 @@ export function TouchControls({ game, onCraft }: { game: Game; onCraft: () => vo
       </div>
       {/* action buttons */}
       <div className="absolute bottom-24 right-4 grid grid-cols-2 gap-2">
-        <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); onCraft(); }}>Craft</button>
-        <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.useBandage(); }}>Heal</button>
-        <button className="touch-btn" {...hold(() => { game.mouseL = true; game.attackClick(); }, () => { game.mouseL = false; })}>Mine</button>
-        <button className="touch-btn" {...hold(() => { game.placeHeld = true; game.placeCd = 0; }, () => { game.placeHeld = false; })}>Place</button>
-        <button className="touch-btn" {...hold(() => { game.jumpHeld = true; }, () => { game.jumpHeld = false; })}>Jump</button>
-        <button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.selected = (game.selected + 1) % game.hotbar.length; }}>Next</button>
+        <Button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); onCraft(); }}>Craft</Button>
+        <Button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.useBandage(); }}>Heal</Button>
+        <Button className="touch-btn" {...hold(() => { game.mouseL = true; game.attackClick(); }, () => { game.mouseL = false; })}>Mine</Button>
+        <Button className="touch-btn" {...hold(() => { game.placeHeld = true; game.placeCd = 0; }, () => { game.placeHeld = false; })}>Place</Button>
+        <Button className="touch-btn" {...hold(() => { game.jumpHeld = true; }, () => { game.jumpHeld = false; })}>Jump</Button>
+        <Button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.selected = (game.selected + 1) % game.hotbar.length; }}>Next</Button>
       </div>
       <div className="absolute left-4 top-32 flex flex-col gap-2">
-        <button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onPointerDown={(e) => { e.stopPropagation(); game.digMode = game.digMode === "room" ? "tunnel" : "room"; rerender((n) => n + 1); }}>Dig: {game.digMode === "room" ? "3×3 room" : "tunnel"}</button>
-        <button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onPointerDown={(e) => { e.stopPropagation(); game.buildMode = game.buildMode === "single" ? "wall" : game.buildMode === "wall" ? "floor" : "single"; rerender((n) => n + 1); }}>Build: {game.buildMode}</button>
+        <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onPointerDown={(e) => { e.stopPropagation(); game.digMode = game.digMode === "single" ? "tunnel" : game.digMode === "tunnel" ? "room" : "single"; rerender((n) => n + 1); }}>Dig: {game.digMode === "single" ? "1 block" : game.digMode === "room" ? "3×3 room" : "tunnel"}</Button>
+        <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onPointerDown={(e) => { e.stopPropagation(); game.buildMode = game.buildMode === "single" ? "wall" : game.buildMode === "wall" ? "floor" : "single"; rerender((n) => n + 1); }}>Build: {game.buildMode}</Button>
       </div>
     </div>
   );
