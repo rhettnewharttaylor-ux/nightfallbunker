@@ -8,9 +8,11 @@ export function setMapSize(n: number) { W = n; D = n; }
 export const SEA = 18;
 export const TERRAIN_CHUNK = 16;
 export const WATER_REACH = 7;
+export const RIVER_MIN_DEPTH = 10;
+export function riverRadius(width: number) { return Math.max(8, Math.min(18, width * 0.075)); }
 /** A continuous river crosses the map north to south, away from the starting shelter. */
 export function riverCenter(z: number, width: number, seed: number) {
-  return width * 0.2 + Math.sin(z / 13 + (seed % 100) / 17) * Math.min(5, width * 0.035);
+  return width * 0.22 + Math.sin(z / (width * 0.24) + (seed % 100) / 17) * width * 0.055;
 }
 export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, BRICK = 7, ORE = 8, STEEL = 9, WATER = 10, LAVA = 11, SAND = 12, DOOR = 13, SPIKES = 14, LAMP = 15, BIRCH = 16, LADDER = 17;
 export const VENT = 18, BLAST_DOOR = 19, CONCRETE = 20;
@@ -92,7 +94,11 @@ export class World {
   set(x: number, y: number, z: number, b: number) {
     if (!this.inBounds(x, y, z)) return;
     const i = this.idx(x, y, z);
-    if (this.data[i] === b) return;
+    if (this.data[i] === b) {
+      // Placing collected water into flowing water creates a settled source.
+      if (b === WATER && this.waterLevels.delete(i)) this.waterQueue.add(i);
+      return;
+    }
     const old = this.data[i];
     this.data[i] = b; this.version++;
     if (!([AIR, WATER, LAVA].includes(old ?? AIR) && [AIR, WATER, LAVA].includes(b))) this.structureVersion++;
@@ -166,7 +172,8 @@ export class World {
       const n = smooth(x / 14, z / 14, seed) * 0.65 + smooth(x / 5, z / 5, seed + 7) * 0.35;
       const m = Math.max(0, smooth(x / 18, z / 18, seed + 31) - 0.5) * 2; // mountain mask
       const flat = Math.min(1, Math.hypot(x - cx, z - cz) / 10);
-      const h = Math.floor(SEA + 1 + ((n * 8 - 3) + m * m * 22) * flat);
+      // Keep lowland terrain above water level: the river is the world's one waterway.
+      const h = Math.max(SEA + 1, Math.floor(SEA + 1 + ((n * 8 - 3) + m * m * 22) * flat));
       for (let y = 0; y < Math.max(h, 1); y++) {
         let b = y < h - 3 ? STONE : y < h - 1 ? DIRT : GRASS;
         if (h > SEA + 14 && y >= h - 2) b = STONE; // bare peaks
@@ -175,15 +182,16 @@ export class World {
         if (b === STONE && y < 3 && y > 0 && hash(x, z * 3 + y, seed + 5) < 0.25) b = LAVA;
         this.data[this.idx(x, y, z)] = b;
       }
-      for (let y = h; y < SEA; y++) this.data[this.idx(x, y, z)] = WATER;
     }
-    // Deep winding channel: a sandy bed, 5–7 blocks of water and sloping banks.
+    // One broad winding river, with a deep central channel and climbable banks.
     for (let z = 0; z < D; z++) {
-      const center = riverCenter(z, W, seed), radius = 4 + smooth(0, z / 18, seed + 81) * 2;
+      const center = riverCenter(z, W, seed), radius = riverRadius(W);
       for (let x = Math.max(1, Math.floor(center - radius - 2)); x <= Math.min(W - 2, Math.ceil(center + radius + 2)); x++) {
         const distance = Math.abs(x + 0.5 - center);
         if (distance > radius + 2) continue;
-        const bed = distance <= radius ? SEA - 7 + Math.floor(Math.pow(distance / radius, 2) * 6) : SEA + Math.floor(distance - radius);
+        const depth = RIVER_MIN_DEPTH + Math.floor(smooth(0, z / 18, seed + 81) * 3);
+        const bank = Math.max(0, (distance / radius - 0.65) / 0.35);
+        const bed = distance <= radius ? Math.min(SEA - 2, SEA - 1 - depth + Math.floor(Math.min(1, bank) * (depth - 1))) : SEA + Math.floor(distance - radius);
         for (let y = Math.max(1, bed - 1); y < H; y++) this.data[this.idx(x, y, z)] = y <= bed ? SAND : y < SEA ? WATER : AIR;
       }
     }
@@ -192,7 +200,7 @@ export class World {
       const px = 6 + Math.floor(hash(i, 1, seed + 41) * (W - 12)), pz = 6 + Math.floor(hash(1, i, seed + 43) * (D - 12));
       if (Math.hypot(px - cx, pz - cz) < 14) continue;
       const y = this.surface(px, pz) - 1;
-      if (y < SEA || this.get(px, SEA - 1, pz) === WATER) continue;
+      if (y < SEA || [-1, 0, 1].some((dx) => [-1, 0, 1].some((dz) => this.get(px + dx, SEA - 1, pz + dz) === WATER))) continue;
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (Math.abs(dx) + Math.abs(dz) < 2 || hash(dx + px, dz, seed) < 0.5) {
         this.set(px + dx, y, pz + dz, LAVA); this.set(px + dx, y - 1, pz + dz, STONE);
         for (let up = 1; up < 4; up++) this.set(px + dx, y + up, pz + dz, AIR);
@@ -340,7 +348,8 @@ export function raycast(w: World, o: [number, number, number], d: [number, numbe
   let n: [number, number, number] = [0, 0, 0];
   let t = 0;
   while (t <= max) {
-    if (!PASSABLE.has(w.get(x, y, z)) || (includeFluids && FLUID.has(w.get(x, y, z))) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB || w.get(x, y, z) === BED || w.get(x, y, z) === SHOCK_FENCE || w.get(x, y, z) === TORCH) return { x, y, z, n, dist: t };
+    // Water around the player's eyes has no hit face: target the next cell instead.
+    if (!PASSABLE.has(w.get(x, y, z)) || (includeFluids && t > 0 && FLUID.has(w.get(x, y, z))) || w.get(x, y, z) === SPIKES || w.get(x, y, z) === LADDER || w.get(x, y, z) === SHRUB || w.get(x, y, z) === BED || w.get(x, y, z) === SHOCK_FENCE || w.get(x, y, z) === TORCH) return { x, y, z, n, dist: t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }

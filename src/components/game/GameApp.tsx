@@ -123,7 +123,7 @@ export default function GameApp() {
       if (game.paused && e.code !== "KeyC" && e.code !== "Tab") return;
       if (e.code.startsWith("Arrow")) e.preventDefault();
       if (e.code === "KeyG" && !e.repeat) { game.mouseL = true; game.attackClick(); }
-      if (e.code === "KeyR" && !e.repeat) { game.placeHeld = true; game.placeCd = 0; }
+      if (e.code === "KeyR" && !e.repeat) game.beginPlacement();
       if (e.code === "KeyC" || e.code === "Tab") {
         e.preventDefault();
         setCrafting((c) => { game.paused = !c; if (c) lock(); else document.exitPointerLock(); return !c; });
@@ -172,7 +172,7 @@ export default function GameApp() {
     if (crafting || menu || inventory || account || typingRef.current) return;
     if (!document.pointerLockElement) lock();
     if (e.button === 0) { game.mouseL = true; game.attackClick(); }
-    if (e.button === 2) { game.placeHeld = true; game.placeCd = 0; }
+    if (e.button === 2) game.beginPlacement();
   };
 
   const startGame = () => {

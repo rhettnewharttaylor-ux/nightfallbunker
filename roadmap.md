@@ -1,6 +1,9 @@
 # Roadmap
+- [ ] Fix blocks not placing across keyboard, mouse, and touch controls
+- [ ] Restore tunnel mining by default and fix downward-look controls
+- [ ] Replace shallow water with one massive, deep winding river through new worlds
 - [ ] Priority 1: in-game multiplayer chat
-- [ ] Default single-block mining, first/third-person camera settings, and more building blocks
+- [ ] First/third-person camera settings and more building blocks (tunnel mining restored by request)
 - [ ] Deep continuous rivers, swimming fish, and water filling mined shoreline gaps
 - [ ] Verify account access with email or username and password (both requested)
 - [ ] Multiplayer: invite friends to build on a shared world (UI wired; needs two-account test)

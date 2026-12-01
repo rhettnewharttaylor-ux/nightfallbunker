@@ -103,7 +103,7 @@ export function Scene({ game, onReady, prefs, onFps }: { game: Game; onReady: ()
     const view = prefs?.cameraView ?? "first";
     const pose = cameraPose(game.world, [ex, ey, ez], game.look(), view);
     camera.position.set(...pose.position);
-    if (view === "first" || pose.distance < 0.3) camera.rotation.set(-game.p.pitch, game.p.yaw, 0);
+    if (view === "first" || pose.distance < 0.3) camera.rotation.set(game.p.pitch, game.p.yaw, 0);
     else camera.lookAt(...pose.target);
 
     const dk = game.darkness;

@@ -41,4 +41,6 @@ use the editor.
 - Fish simulation remains in the pure game state and snapshots; scene meshes only interpolate that state — keeps water wildlife and save compatibility testable.
 
 - Camera poses and obstruction checks stay in the pure game module; camera views are device preferences, not world rules, so switching perspectives cannot alter mining or saves.
+- Camera rotation uses the simulation's positive-up pitch; fluid raycasts skip the eye cell and placement resolves a solid support behind water — keeps rendered aiming and underwater building consistent.
+- Keyboard, mouse and touch start placement through Game.beginPlacement for an immediate first block and simulation-timed repeats — prevents short taps from disappearing between frames.
 - World chat uses membership-scoped rows and INSERT-only realtime updates; the database stamps sender names and enforces message length/cooldown to prevent impersonation and cross-world access.

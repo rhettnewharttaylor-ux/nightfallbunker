@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Game } from "@/game/sim";
-import { AIR, H, SEA, STONE, WATER, WATER_REACH, World, riverCenter, setMapSize } from "@/game/world";
+import { AIR, H, SEA, STONE, WATER, WATER_REACH, RIVER_MIN_DEPTH, World, riverCenter, riverRadius, setMapSize } from "@/game/world";
 import { restoreGame, snapshotGame } from "@/game/saves";
 
 const runWater = (world: World, seconds = 4) => { for (let i = 0; i < seconds * 10; i++) world.stepWater(0.15); };
@@ -28,6 +28,25 @@ describe("deep flowing rivers", () => {
     runWater(world); world.set(21, 6, 20, AIR); runWater(world);
     expect(world.get(21, 6, 20)).toBe(WATER);
     expect(world.get(22, 6, 20)).toBe(STONE);
+  });
+  it("generates one broad winding waterway with a ten-block-deep central channel", () => {
+    for (const size of ["small", "colossal"] as const) {
+      const game = new Game(); game.start(42, { size });
+      const centers: number[] = [];
+      for (let z = 0; z < game.world.d; z++) {
+        const center = riverCenter(z, game.world.w, 42); centers.push(center);
+        const wet: number[] = [];
+        for (let x = 0; x < game.world.w; x++) if (game.world.get(x, SEA - 1, z) === WATER) wet.push(x);
+        expect(wet.length).toBeGreaterThanOrEqual(16);
+        const first = wet[0], last = wet[wet.length - 1];
+        if (first === undefined || last === undefined) throw new Error("Missing river");
+        expect(last - first + 1).toBe(wet.length);
+        expect(wet.length).toBeLessThanOrEqual(Math.ceil(riverRadius(game.world.w) * 2));
+        for (let y = SEA - RIVER_MIN_DEPTH; y < SEA; y++) expect(game.world.get(Math.floor(center), y, z)).toBe(WATER);
+      }
+      expect(Math.max(...centers) - Math.min(...centers)).toBeGreaterThan(game.world.w * 0.08);
+    }
+    setMapSize(64);
   });
   it("flows down a dug bank, but never climbs above its source", () => {
     const world = basin(); world.set(20, 8, 20, WATER); runWater(world);

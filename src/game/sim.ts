@@ -104,7 +104,7 @@ export class Game {
   placeHeld = false; placeCd = 0;
   /** Seconds of breath left underwater (max AIR_MAX). */
   air = AIR_MAX;
-  digMode: "single" | "tunnel" | "room" = "single";
+  digMode: "single" | "tunnel" | "room" = "tunnel";
   buildMode: "single" | "wall" | "floor" = "single";
   sandbox = false;
   creative = false;
@@ -148,7 +148,7 @@ export class Game {
     this.status = "playing"; this.paused = false; this.toasts = [];
     this.keys.clear(); this.placeHeld = false; this.placeCd = 0; this.air = AIR_MAX; this.mouseL = false; this.jumpHeld = false; this.stick = { x: 0, y: 0 };
     this.target = null; this.mining = { key: "", t: 0, need: 1 };
-    this.digMode = "single"; this.buildMode = "single";
+    this.digMode = "tunnel"; this.buildMode = "single";
     this.selected = 0; this.hotbar = HOTBAR.slice(0, HOTBAR_SLOTS); this.bombs = []; this.blastFlash = 0;
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
     this.creative = !!opts.creative; this.powered = new Set(); this.powerT = 0;
@@ -288,12 +288,21 @@ export class Game {
     return best;
   }
 
+  beginPlacement() {
+    this.placeHeld = true;
+    this.place();
+    this.placeCd = PLACE_REPEAT;
+  }
+
   place() {
     if (this.status !== "playing" || this.paused || !this.target) return;
     const item = this.hotbar[this.selected];
     if (item === undefined) return;
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
-    const { x, y, z, n } = this.target;
+    const placementTarget = [WATER, LAVA].includes(this.world.get(this.target.x, this.target.y, this.target.z))
+      ? raycast(this.world, this.eye(), this.look(), REACH) ?? this.target
+      : this.target;
+    const { x, y, z, n } = placementTarget;
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
     if (item === BOMB) {
       if (!this.world.inBounds(bx, by, bz)) return;
