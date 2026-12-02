@@ -1,4 +1,22 @@
 # Roadmap
+- [ ] Craftable river rafts: launch, board/paddle/steer on keyboard and touch, dismount safely, save with worlds (after current priority)
+- [ ] Current priority: extended code-only tools (omit from public feature lists)
+  - [x] Secondary code, existing tools, flight, invisibility, persistent daylight
+  - [x] Configurable mob charges, local character effects, saved tool state
+  - [x] Local bunker/mob radar and target block inspection
+  - [ ] Spatial fake footsteps (needs positional audio implementation)
+  - [ ] Opt-in multiplayer effects and player radar (needs consent controls and two-account verification)
+  - [ ] Container scanner and block authorship/history (needs containers and recorded edit history)
+- [ ] Account-synced preferences and character customization
+- [ ] Placeable editable signs
+- [ ] Respawn preserving world progress; serialize manual/autosaves to avoid revision races
+- [ ] Solar panels, batteries and fuel-aware generators
+  - [ ] Extended unlimited-energy override once fuel consumption exists (current generators already supply unlimited power)
+- [ ] Ranged/melee weapons, later-night/flying mobs and environmental variety
+- [ ] Dynamic footsteps and ambient audio
+- [ ] Named/color waypoints with individual/all visibility and proximity fading
+- [ ] World file export/import and complete persistence checks
+- [ ] Further player-facing bug investigation and touch look improvements
 - [ ] Fix blocks not placing across keyboard, mouse, and touch controls
 - [ ] Restore tunnel mining by default and fix downward-look controls
 - [ ] Replace shallow water with one massive, deep winding river through new worlds

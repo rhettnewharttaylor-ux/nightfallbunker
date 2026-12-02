@@ -15,6 +15,8 @@ export function BunkerMap({ game }: { game: Game }) {
           </g>
         ))}
         <circle cx={game.p.x} cy={game.p.z} r={Math.max(1.5, w / 60)} className="fill-hud-ink" />
+        {game.extendedSandbox && game.radar && game.zombies.map((mob) => <circle key={mob.id} cx={mob.x} cy={mob.z} r={Math.max(1, w / 100)} className="fill-destructive" />)}
+        {game.extendedSandbox && game.radar && game.animals.map((mob) => <circle key={mob.id} cx={mob.x} cy={mob.z} r={Math.max(1, w / 100)} className="fill-health" />)}
         <line x1={game.p.x} y1={game.p.z} x2={game.p.x - Math.sin(game.p.yaw) * w / 20} y2={game.p.z - Math.cos(game.p.yaw) * w / 20} className="stroke-hud-ink" strokeWidth={Math.max(0.6, w / 150)} />
       </svg>
       <p>Dot = you. <span className="text-primary">Bunkers</span>{game.sandbox && <> · <span className="text-destructive">rare hidden bunkers</span></>}</p>

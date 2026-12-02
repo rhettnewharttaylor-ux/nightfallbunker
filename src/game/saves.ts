@@ -23,11 +23,18 @@ export const snapshotSchema = z.object({
   nextId: count, spawnedThisNight: count, spawnQuota: count, spawnT: number,
   air: number.min(0).max(10), digMode: z.enum(["single", "tunnel", "room"]), buildMode: z.enum(["single", "wall", "floor"]),
   sandbox: z.boolean(), infinite: z.boolean(), invincible: z.boolean(), instantDig: z.boolean(), creative: z.boolean().default(false),
+  extendedSandbox: z.boolean().default(false),
+  flight: z.boolean().default(false), invisible: z.boolean().default(false), alwaysDay: z.boolean().default(false),
+  radar: z.boolean().default(false), mini: z.boolean().default(false), mirror: z.boolean().default(false),
+  mobLoadout: z.object({ kind: z.enum(["walker", "runner", "brute", "deer", "boar"]), count: count.min(1).max(25) }).default({ kind: "walker", count: 5 }),
+  mobCharges: z.array(z.object({ ...position, fuse: number.min(0).max(3), kind: z.enum(["walker", "runner", "brute", "deer", "boar"]), count: count.min(1).max(25) })).max(8).default([]),
+  decoys: z.array(z.object({ ...position, id: count, yaw: number, life: number.min(0).max(30) })).max(8).default([]),
   bombs: z.array(z.object({ ...position, fuse: number.min(0).max(3) })).max(1000),
 }).superRefine((s, ctx) => {
   const width = MAP_SIZES[s.size];
   if (s.blocks.reduce((sum, [, n]) => sum + n, 0) !== width * width * H) ctx.addIssue({ code: "custom", message: "Incomplete world terrain" });
   if (new Set(s.hotbar).size !== HOTBAR_SLOTS) ctx.addIssue({ code: "custom", message: "Duplicate hotbar items" });
+  if (!s.extendedSandbox && (s.flight || s.invisible || s.alwaysDay || s.radar || s.mini || s.mirror || s.mobCharges.length || s.decoys.length)) ctx.addIssue({ code: "custom", message: "Extended tools not unlocked" });
 });
 export type WorldSnapshot = z.infer<typeof snapshotSchema>;
 
@@ -48,6 +55,8 @@ export function snapshotGame(g: Game): WorldSnapshot {
     sirenDay: g.sirenDay, spawnedThisNight: g.spawnedThisNight, spawnQuota: g.spawnQuota, spawnT: g.spawnT,
     air: g.air, digMode: g.digMode, buildMode: g.buildMode, sandbox: g.sandbox,
     infinite: g.infinite, invincible: g.invincible, instantDig: g.instantDig, creative: g.creative, bombs: g.bombs,
+    extendedSandbox: g.extendedSandbox, flight: g.flight, invisible: g.invisible, alwaysDay: g.alwaysDay,
+    radar: g.radar, mini: g.mini, mirror: g.mirror, mobLoadout: g.mobLoadout, mobCharges: g.mobCharges, decoys: g.decoys,
   });
 }
 

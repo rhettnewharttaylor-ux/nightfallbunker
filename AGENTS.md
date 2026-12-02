@@ -44,3 +44,4 @@ use the editor.
 - Camera rotation uses the simulation's positive-up pitch; fluid raycasts skip the eye cell and placement resolves a solid support behind water — keeps rendered aiming and underwater building consistent.
 - Keyboard, mouse and touch start placement through Game.beginPlacement for an immediate first block and simulation-timed repeats — prevents short taps from disappearing between frames.
 - World chat uses membership-scoped rows and INSERT-only realtime updates; the database stamps sender names and enforces message length/cooldown to prevent impersonation and cross-world access.
+- Extended codes unlock local simulation tools, never account privileges or remote player actions; new tool state has backward-compatible snapshot defaults — keeps code entry separate from authorization and old saves readable.

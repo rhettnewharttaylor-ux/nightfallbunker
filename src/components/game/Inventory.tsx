@@ -1,4 +1,4 @@
-import { Game, HOTBAR, itemName } from "@/game/sim";
+import { Game, HOTBAR, MOB_BOMB, itemName } from "@/game/sim";
 import { BLOCKS } from "@/game/world";
 import { Button } from "@/components/ui/button";
 
@@ -11,7 +11,7 @@ export function Inventory({ game, close }: { game: Game; close: () => void }) {
       </div>
       <h3 className="mb-2 font-display text-sm">Equip in slot {game.selected + 1}</h3>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {HOTBAR.map((b) => <Button key={b} variant="ghost" aria-label={`Equip ${itemName(b)}`} aria-pressed={game.hotbar[game.selected] === b} onClick={() => game.equip(b)} className="h-24 min-w-0 flex-col whitespace-normal border border-hud-track p-2 text-hud-ink">
+        {HOTBAR.filter((b) => b !== MOB_BOMB || game.extendedSandbox).map((b) => <Button key={b} variant="ghost" aria-label={`Equip ${itemName(b)}`} aria-pressed={game.hotbar[game.selected] === b} onClick={() => game.equip(b)} className="h-24 min-w-0 flex-col whitespace-normal border border-hud-track p-2 text-hud-ink">
           <span className="h-6 w-6 shrink-0" style={{ background: `rgb(${(BLOCKS[b]?.color ?? [0.7, 0.3, 0.2]).map((v) => Math.round(v * 255)).join(",")})` }} />
           <span className="text-center text-xs leading-tight">{itemName(b)}</span><span className="text-xs">{game.infinite ? "∞" : game.count(b)}</span>
         </Button>)}

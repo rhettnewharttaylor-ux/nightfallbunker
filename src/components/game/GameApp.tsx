@@ -6,6 +6,7 @@ import { BunkerMap } from "./BunkerMap";
 import { Inventory } from "./Inventory";
 import { AccountWorlds } from "./AccountWorlds";
 import { GameChat } from "./GameChat";
+import { SandboxTools } from "./SandboxTools";
 import { nextCameraView } from "@/game/camera";
 import { Multiplayer } from "./Multiplayer";
 import { useWorldManager } from "./useWorldManager";
@@ -328,11 +329,16 @@ export default function GameApp() {
               <fieldset><legend className="mb-2 font-display">Construction</legend><div className="flex flex-wrap gap-2">{(["single", "wall", "floor"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.buildMode === mode} className={game.buildMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.buildMode = mode; }}>{mode === "single" ? "1 block" : mode === "wall" ? "3×3 wall" : "3×3 floor"}</Button>)}</div></fieldset>
               <h3 className="font-display">Codes</h3>
               {!game.sandbox ? <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else setCodeError(""); }}>
-                <input aria-label="Code" type="password" inputMode="numeric" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+                <input aria-label="Code" type="password" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
                 <Button type="submit">Unlock</Button>{codeError && <p className="w-full text-destructive" role="alert">{codeError}</p>}
               </form> : <div className="space-y-3">
                 {(["infinite", "invincible", "instantDig"] as const).map((cheat) => <label key={cheat} className="flex items-center justify-between gap-3"><span>{cheat === "infinite" ? "Infinite supplies + tools" : cheat === "invincible" ? "Invincible" : "Instant excavation"}</span><input type="checkbox" checked={game[cheat]} onChange={(e) => game.setCheat(cheat, e.target.checked)} /></label>)}
-                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearHorde()}>Clear horde</Button></div>
+                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" disabled={game.alwaysDay} onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearHorde()}>Clear horde</Button></div>
+                {!game.extendedSandbox && <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else { setCodeError(""); setCode(""); } }}>
+                  <input aria-label="Code" type="password" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+                  <Button type="submit">Unlock</Button>{codeError && <p className="w-full text-destructive" role="alert">{codeError}</p>}
+                </form>}
+                <SandboxTools game={game} />
               </div>}
               </div>
             </div>}
@@ -345,6 +351,7 @@ export default function GameApp() {
         <div className="absolute right-4 top-28 z-30 flex gap-2" onMouseDown={(e) => e.stopPropagation()}>
           <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onClick={() => { game.clearInput(); setCrafting(false); setMenuView("main"); setMenu(true); game.paused = true; }}>Menu</Button>
           <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onClick={openInventory}>Inventory</Button>
+          {game.extendedSandbox && game.flight && <Button className="touch-btn !h-9 !w-auto !rounded-md !px-3 text-[10px]" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); game.flightLift = -1; }} onPointerUp={() => { game.flightLift = 0; }} onPointerCancel={() => { game.flightLift = 0; }} onLostPointerCapture={() => { game.flightLift = 0; }}>Descend</Button>}
         </div>
       )}
 

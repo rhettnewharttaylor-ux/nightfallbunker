@@ -9,7 +9,7 @@ import { DefenseParts } from "./DefenseParts";
 import { Terrain } from "./Terrain";
 import { FishSchool } from "./Fish";
 import { cameraPose } from "@/game/camera";
-import { WorldDetails, LocalSurvivor } from "./WorldDetails";
+import { WorldDetails, LocalSurvivor, SurvivorBody } from "./WorldDetails";
 
 function makeTexture() {
   const c = document.createElement("canvas");
@@ -158,6 +158,7 @@ export function Scene({ game, onReady, prefs, onFps }: { game: Game; onReady: ()
       <DefenseParts game={game} />
       <WorldDetails game={game} />
       <LocalSurvivor game={game} view={prefs?.cameraView ?? "first"} />
+      {game.decoys.map((decoy) => <group key={decoy.id} position={[decoy.x, decoy.y, decoy.z]} rotation={[0, decoy.yaw + Math.PI, 0]}><SurvivorBody /></group>)}
       <ambientLight ref={amb} intensity={0.8} color="#cfd8ff" />
       <hemisphereLight args={["#bfdcff", "#4a3b2a", 0.5]} />
       <directionalLight ref={sun} position={[40, 40, 20]} intensity={2} />
@@ -165,6 +166,7 @@ export function Scene({ game, onReady, prefs, onFps }: { game: Game; onReady: ()
       <Terrain world={game.world} texture={tex} time={() => game.time} onReady={onReady} />
       <FishSchool game={game} />
       {game.bombs.map((bomb, i) => <mesh key={i} position={[bomb.x, bomb.y, bomb.z]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color={bomb.fuse % 0.5 < 0.25 ? "#ef553b" : "#454c40"} emissive="#451509" /></mesh>)}
+      {game.mobCharges.map((charge, i) => <mesh key={`charge-${i}`} position={[charge.x, charge.y, charge.z]}><boxGeometry args={[0.45, 0.45, 0.45]} /><meshLambertMaterial color={new THREE.Color(...(charge.fuse % 0.5 < 0.25 ? [0.9, 0.7, 0.2] as const : [0.2, 0.5, 0.3] as const))} /></mesh>)}
       {game.world.bunkers.flatMap((bunker, i) => [[bunker.x + 1.5, bunker.y + 2.5, bunker.z + 1.5], [bunker.x + 6.5, bunker.y + 2.5, bunker.z + 6.5]].map((position, j) => <pointLight key={`${i}-${j}`} position={position as [number, number, number]} intensity={12} distance={9} decay={1.5} color="#ffe0a2" />))}
       <mesh ref={hl}>
         <boxGeometry args={[1.01, 1.01, 1.01]} />

@@ -29,18 +29,23 @@ export function LocalSurvivor({ game, view }: { game: Game; view: CameraView }) 
   useFrame((_, dt) => {
     const g = group.current;
     if (!g) return;
-    g.visible = view !== "first" && game.status === "playing";
+    g.visible = view !== "first" && game.status === "playing" && !game.invisible;
+    g.scale.setScalar(game.mini ? 0.4 : 1);
     g.position.set(game.p.x, game.p.y, game.p.z); g.rotation.y = game.p.yaw + Math.PI;
     const moved = Math.hypot(game.p.x - last.current.x, game.p.z - last.current.z);
     last.current.stride = moved > 0.001 ? last.current.stride + moved * 4 : last.current.stride * Math.exp(-10 * dt);
     legs.current.forEach((leg, i) => { if (leg) leg.rotation.x = Math.sin(last.current.stride) * 0.5 * (i ? -1 : 1); });
     last.current.x = game.p.x; last.current.z = game.p.z;
   });
-  return <group ref={group} visible={false}>
+  return <group ref={group} visible={false}><SurvivorBody legs={legs} /></group>;
+}
+
+export function SurvivorBody({ legs }: { legs?: React.RefObject<(THREE.Group | null)[]> }) {
+  return <>
     <mesh position={[0, 1.5, 0]}><boxGeometry args={[0.42, 0.42, 0.42]} /><meshLambertMaterial color={color(DIRT)} /></mesh>
     <mesh position={[0, 1.57, 0.215]}><boxGeometry args={[0.27, 0.07, 0.025]} /><meshLambertMaterial color={color(STEEL)} /></mesh>
     <mesh position={[0, 1, 0]}><boxGeometry args={[0.52, 0.7, 0.3]} /><meshLambertMaterial color={color(POWER_DOOR)} /></mesh>
     {[-0.35, 0.35].map((x) => <mesh key={x} position={[x, 1, 0]}><boxGeometry args={[0.16, 0.6, 0.16]} /><meshLambertMaterial color={color(POWER_DOOR)} /></mesh>)}
-    {[-0.13, 0.13].map((x, i) => <group key={x} ref={(el) => { legs.current[i] = el; }} position={[x, 0.65, 0]}><mesh position={[0, -0.32, 0]}><boxGeometry args={[0.22, 0.64, 0.25]} /><meshLambertMaterial color={color(STEEL)} /></mesh></group>)}
-  </group>;
+    {[-0.13, 0.13].map((x, i) => <group key={x} ref={(el) => { if (legs) legs.current[i] = el; }} position={[x, 0.65, 0]}><mesh position={[0, -0.32, 0]}><boxGeometry args={[0.22, 0.64, 0.25]} /><meshLambertMaterial color={color(STEEL)} /></mesh></group>)}
+  </>;
 }

@@ -9,10 +9,10 @@ const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
 const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DROWN_DPS = 10;
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
-export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH];
+export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103, MOB_BOMB = 104;
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH, MOB_BOMB];
 export const HOTBAR_SLOTS = 10;
-export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb" };
+export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb", [MOB_BOMB]: "Mob charge" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
 
 export type Recipe = { id: string; label: string; out: number; qty: number; cost: [number, number][]; tool?: boolean; hint: string };
@@ -54,6 +54,10 @@ export const ZOMBIE_KINDS: Record<ZombieKind, { speed: number; hp: number; dmg: 
 export type Animal = { id: number; kind: "deer" | "boar"; x: number; y: number; z: number; vy: number; ground: boolean; yaw: number; hp: number; turn: number; hurt: number };
 export const SPAWN_MIN = 20, SPAWN_MAX = 30;
 export type Fish = { id: number; x: number; y: number; z: number; yaw: number; turn: number };
+export type MobKind = ZombieKind | Animal["kind"];
+export type ExtendedCheat = "flight" | "invisible" | "alwaysDay" | "radar" | "mini" | "mirror";
+export type MobCharge = { x: number; y: number; z: number; fuse: number; kind: MobKind; count: number };
+export type Decoy = { id: number; x: number; y: number; z: number; yaw: number; life: number };
 type Body = { x: number; y: number; z: number; vy: number; ground: boolean };
 
 export class Game {
@@ -76,6 +80,7 @@ export class Game {
   hotbar = HOTBAR.slice(0, HOTBAR_SLOTS);
   /** Assign an inventory item to a quick slot; swap duplicates rather than losing a slot. */
   equip(item: number, slot = this.selected) {
+    if (item === MOB_BOMB && !this.extendedSandbox) return false;
     if (!HOTBAR.includes(item) || !Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) return false;
     const old = this.hotbar[slot];
     if (old === undefined) return false;
@@ -87,7 +92,7 @@ export class Game {
   }
   clearInput() {
     this.keys.clear(); this.mouseL = false; this.placeHeld = false; this.jumpHeld = false;
-    this.stick = { x: 0, y: 0 }; this.placeCd = 0;
+    this.stick = { x: 0, y: 0 }; this.placeCd = 0; this.flightLift = 0;
   }
   mining = { key: "", t: 0, need: 1 };
   target: { x: number; y: number; z: number; n: [number, number, number] } | null = null;
@@ -107,6 +112,13 @@ export class Game {
   digMode: "single" | "tunnel" | "room" = "tunnel";
   buildMode: "single" | "wall" | "floor" = "single";
   sandbox = false;
+  extendedSandbox = false;
+  flight = false; invisible = false; alwaysDay = false; radar = false; mini = false; mirror = false;
+  mobCharges: MobCharge[] = [];
+  mobLoadout: { kind: MobKind; count: number } = { kind: "walker", count: 5 };
+  decoys: Decoy[] = [];
+  /** Touch vertical flight input; shared simulation also reads Space/Control. */
+  flightLift = 0;
   creative = false;
   powered = new Set<string>();
   powerT = 0;
@@ -124,14 +136,46 @@ export class Game {
   blastFlash = 0;
 
   /** Local single-player cheats, never an identity or authorization check. */
-  unlockSandbox(code: string) { if (code !== "3141") return false; this.sandbox = true; return true; }
+  unlockSandbox(code: string) {
+    if (code.trim().toLowerCase() === "liam2014") { this.sandbox = true; this.extendedSandbox = true; return true; }
+    if (code !== "3141") return false;
+    this.sandbox = true; return true;
+  }
+  setExtendedCheat(cheat: ExtendedCheat, on: boolean) {
+    if (!this.extendedSandbox) return false;
+    this[cheat] = on;
+    if (cheat === "alwaysDay" && on) this.setSun(false);
+    if (cheat === "flight") this.p.vy = 0;
+    return true;
+  }
+  giveMobCharge(kind: MobKind, count: number) {
+    if (!this.extendedSandbox || !["walker", "runner", "brute", "deer", "boar"].includes(kind) || !Number.isInteger(count) || count < 1 || count > 25) return false;
+    this.mobLoadout = { kind, count }; this.inv[MOB_BOMB] = (this.inv[MOB_BOMB] ?? 0) + 1;
+    this.equip(MOB_BOMB); this.toast("Mob charge equipped"); return true;
+  }
+  safeTeleport() {
+    if (!this.extendedSandbox) return false;
+    for (let i = 0; i < 16; i++) {
+      const angle = this.p.yaw + i * Math.PI / 8;
+      const x = this.p.x + Math.sin(angle) * 4, z = this.p.z + Math.cos(angle) * 4;
+      if (x < 1 || z < 1 || x >= this.world.w - 1 || z >= this.world.d - 1) continue;
+      const y = this.world.surface(Math.floor(x), Math.floor(z));
+      if (Math.abs(y - this.p.y) > 4 || this.overlaps(x, y + 0.01, z, PW, PH) || [WATER, LAVA].includes(this.world.get(Math.floor(x), y - 1, Math.floor(z)))) continue;
+      this.p.x = x; this.p.y = y + 0.01; this.p.z = z; this.p.vy = 0; this.clearInput(); return true;
+    }
+    this.toast("No safe nearby landing"); return false;
+  }
+  addDecoy() {
+    if (!this.extendedSandbox || this.decoys.length >= 8) return false;
+    this.decoys.push({ id: this.nextId++, x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.p.yaw, life: 30 }); return true;
+  }
   setCheat(cheat: "infinite" | "invincible" | "instantDig", on: boolean) {
     if (!this.sandbox) return false;
     this[cheat] = on;
     if (cheat === "infinite" && on) { this.tools.pick = true; this.tools.sword = true; }
     return true;
   }
-  setSun(night: boolean) { if (this.sandbox) this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12); }
+  setSun(night: boolean) { if (this.sandbox && !(night && this.alwaysDay)) this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12); }
   clearHorde() { if (this.sandbox) this.zombies = []; }
 
   start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number; creative?: boolean } = {}) {
@@ -151,6 +195,8 @@ export class Game {
     this.digMode = "tunnel"; this.buildMode = "single";
     this.selected = 0; this.hotbar = HOTBAR.slice(0, HOTBAR_SLOTS); this.bombs = []; this.blastFlash = 0;
     this.sandbox = false; this.infinite = false; this.invincible = false; this.instantDig = false;
+    this.extendedSandbox = false; this.flight = false; this.invisible = false; this.alwaysDay = false; this.radar = false; this.mini = false; this.mirror = false;
+    this.flightLift = 0; this.mobCharges = []; this.decoys = []; this.mobLoadout = { kind: "walker", count: 5 };
     this.creative = !!opts.creative; this.powered = new Set(); this.powerT = 0;
     if (this.creative) { this.sandbox = true; this.infinite = true; this.invincible = true; this.instantDig = true; }
     this.defenseParts = []; this.turretCooldowns.clear(); this.turretAim.clear(); this.shots = []; this.powerVersion = -1; this.sirenDay = 0;
@@ -304,6 +350,11 @@ export class Game {
       : this.target;
     const { x, y, z, n } = placementTarget;
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
+    if (item === MOB_BOMB) {
+      if (!this.extendedSandbox || !this.world.inBounds(bx, by, bz) || this.mobCharges.length >= 8) return;
+      this.mobCharges.push({ x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3, ...this.mobLoadout });
+      this.add(MOB_BOMB, -1); this.toast("Mob charge armed — 3 seconds"); return;
+    }
     if (item === BOMB) {
       if (!this.world.inBounds(bx, by, bz)) return;
       this.bombs.push({ x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3 });
@@ -422,7 +473,20 @@ export class Game {
     if (this.status !== "playing" || this.paused) return;
     this.world.stepWater(dt); this.updateFish(dt);
     const wasNight = this.isNight;
-    this.time += dt;
+    if (this.alwaysDay) this.time = Math.floor(this.time / this.cycle) * this.cycle + 12;
+    else this.time += dt;
+    for (const charge of this.mobCharges) {
+      charge.fuse -= dt;
+      if (charge.fuse <= 0) this.detonateMobCharge(charge);
+    }
+    this.mobCharges = this.mobCharges.filter((charge) => charge.fuse > 0);
+    for (const decoy of this.decoys) {
+      decoy.life -= dt;
+      const x = decoy.x - Math.sin(decoy.yaw) * dt, z = decoy.z - Math.cos(decoy.yaw) * dt;
+      if (this.world.inBounds(Math.floor(x), Math.floor(decoy.y), Math.floor(z)) && !this.overlaps(x, decoy.y, z, PW, PH) && this.world.solid(Math.floor(x), Math.floor(decoy.y - 0.1), Math.floor(z))) { decoy.x = x; decoy.z = z; }
+      else decoy.yaw += dt * 3;
+    }
+    this.decoys = this.decoys.filter((decoy) => decoy.life > 0);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     this.blastFlash = Math.max(0, this.blastFlash - dt);
     this.powerT -= dt;
@@ -471,6 +535,7 @@ export class Game {
     const r = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0) + this.stick.x;
     let mx = -Math.sin(p.yaw) * f + Math.cos(p.yaw) * r;
     let mz = -Math.cos(p.yaw) * f - Math.sin(p.yaw) * r;
+    if (this.mirror) { mx *= -1; mz *= -1; }
     const len = Math.max(1, Math.hypot(mx, mz));
     const sp = SPEED * (k.has("ShiftLeft") ? 1.4 : 1);
     mx = (mx / len) * sp * dt; mz = (mz / len) * sp * dt;
@@ -479,13 +544,14 @@ export class Game {
     const onLadder = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z)) === LADDER || this.world.get(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) === LADDER;
     // move() applies gravity: compensate while attached to a ladder so idle means idle.
     if (onLadder) p.vy = ((k.has("Space") || k.has("KeyW") || this.jumpHeld || this.stick.y > 0.3) ? 3.5 : (k.has("KeyS") || this.stick.y < -0.3) ? -3 : 0) + GRAVITY * dt * (swim ? 0.3 : 1);
+    if (this.flight) p.vy = ((k.has("Space") || this.jumpHeld ? 1 : 0) - (k.has("ControlLeft") || k.has("ControlRight") ? 1 : 0) + this.flightLift) * SPEED + GRAVITY * dt * (swim ? 0.3 : 1);
     const wasGround = p.ground, fallVy = p.vy;
     const blocked = this.move(p, mx, mz, dt, PW, PH);
     // Shore exit: swimming into a 1-block ledge hops you out.
     if (swim && blocked && (mx || mz) && !this.world.solid(Math.floor(p.x + Math.sign(mx) * 0.6), Math.floor(p.y + 1.1), Math.floor(p.z + Math.sign(mz) * 0.6))) p.vy = 6;
     // Fall damage on hard landings (water and ladders break the fall).
     const landedIn = this.world.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z));
-    if (p.ground && !wasGround && !onLadder && landedIn !== WATER && fallVy < -SAFE_FALL_SPEED) {
+    if (!this.flight && p.ground && !wasGround && !onLadder && landedIn !== WATER && fallVy < -SAFE_FALL_SPEED) {
       p.health -= Math.round((-fallVy - SAFE_FALL_SPEED) * FALL_DMG); this.hurtFlash = 0.3; this.events.push("hurt");
     }
     // Breath: drains with head underwater, refills in air.
@@ -528,10 +594,10 @@ export class Game {
       const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz) || 1;
       // Far away zombies drift side to side; the weave fades as they close in.
       const weave = Math.sin(this.time * 0.6 + z.id * 1.7) * 0.9 * Math.min(1, Math.max(0, (dist - 4) / 12));
-      const base = Math.atan2(dx, dz) + weave;
+      const base = this.invisible ? z.yaw + Math.sin(this.time + z.id) * dt : Math.atan2(dx, dz) + weave;
       z.yaw = base;
       const ux = Math.sin(base) * k.speed, uz = Math.cos(base) * k.speed;
-      const close = dist < 0.9;
+      const close = !this.invisible && dist < 0.9;
       const blocked = close ? false : this.move(z, ux * zs * dt, uz * zs * dt, dt, 0.3, 1.8, true);
       if (close) this.move(z, 0, 0, dt, 0.3, 1.8, true);
       const zf = this.world.get(Math.floor(z.x), Math.floor(z.y + 0.1), Math.floor(z.z));
@@ -551,7 +617,7 @@ export class Game {
           }
         }
       } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
-      if (dist < 1.2 && Math.abs(p.y - z.y) < 1.6 && z.cd <= 0) {
+      if (!this.invisible && dist < 1.2 && Math.abs(p.y - z.y) < 1.6 && z.cd <= 0) {
         p.health -= k.dmg; z.cd = 1; this.events.push("hurt"); this.hurtFlash = 0.35;
       }
     }
@@ -566,6 +632,23 @@ export class Game {
     this.animals = this.animals.filter((a) => a.y > -5);
     if (this.invincible) p.health = 100;
     if (p.health <= 0) { p.health = 0; this.status = "dead"; }
+  }
+
+  private detonateMobCharge(charge: MobCharge) {
+    const hostile = charge.kind === "walker" || charge.kind === "runner" || charge.kind === "brute";
+    const capacity = hostile ? 100 - this.zombies.length : 400 - this.animals.length;
+    let spawned = 0;
+    for (let i = 0; i < Math.min(charge.count, capacity); i++) {
+      const angle = i * 2.4, radius = 1 + Math.sqrt(i) * 0.75;
+      const x = charge.x + Math.sin(angle) * radius, z = charge.z + Math.cos(angle) * radius;
+      if (x < 1 || z < 1 || x >= this.world.w - 1 || z >= this.world.d - 1) continue;
+      const y = this.world.surface(Math.floor(x), Math.floor(z));
+      if (this.overlaps(x, y + 0.01, z, PW, PH) || [WATER, LAVA].includes(this.world.get(Math.floor(x), y - 1, Math.floor(z)))) continue;
+      if (charge.kind === "walker" || charge.kind === "runner" || charge.kind === "brute") this.zombies.push({ id: this.nextId++, x, y, z, vy: 0, hp: (60 + this.day * 10) * ZOMBIE_KINDS[charge.kind].hp, cd: 1, breakT: 0, ground: false, hurt: 0, yaw: angle, kind: charge.kind });
+      else this.animals.push({ id: this.nextId++, kind: charge.kind, x, y, z, vy: 0, ground: false, yaw: angle, hp: charge.kind === "deer" ? 30 : 50, turn: 3, hurt: 0 });
+      spawned++;
+    }
+    this.toast(`Spawned ${spawned} ${charge.kind}${spawned === 1 ? "" : "s"}`);
   }
 
   spawnZombie() {
