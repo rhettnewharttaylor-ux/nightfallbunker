@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Requested water vacuum: reusable craftable tool, bounded connected-water suction, keyboard/mouse/touch controls, saved inventory; 99 tests and desktop/tablet checks passed
 - [x] Top priority: 3141 Clear All Mobs (including fish and pending mob charges), nearby counts, optional Settings mob counter, persistent multi-code entry
 - [ ] Remaining top-priority code tools: invisible unbreakable barrier block and PIN-protected keypad door
 - [ ] Water flood recovery: receding source-dependent flows, craftable sponge and sandbox drain-flood button

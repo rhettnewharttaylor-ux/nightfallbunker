@@ -14,9 +14,9 @@ import { Preferences } from "./GamePreferences";
 import { defaultPreferences, preferencesSchema, type GamePreferences } from "@/game/preferences";
 import { useAccount } from "@/components/auth/AccountProvider";
 import { setAudioVolume, unlockAudio } from "./audio";
-import { Game, HOTBAR_SLOTS, RECIPES, itemName, BANDAGE, BOMB, type WorldSettings } from "@/game/sim";
+import { Game, HOTBAR_SLOTS, RECIPES, itemName, BANDAGE, BOMB, WATER_VACUUM, type WorldSettings } from "@/game/sim";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Wind, Shield, Blocks, Bomb } from "lucide-react";
+import { ChevronLeft, ChevronRight, Wind, Shield, Blocks, Bomb, Droplets } from "lucide-react";
 import { BLOCKS, LEAVES, ORE, VENT, BLAST_DOOR, CONCRETE } from "@/game/world";
 
 const swatch = (i: number) => {
@@ -276,9 +276,9 @@ export default function GameApp() {
               <div className="flex min-w-0 snap-x gap-1 overflow-x-auto overscroll-contain [touch-action:pan-x]">
               {game.hotbar.map((b, i) => (
                 <Button key={b} variant="ghost" title={itemName(b)} aria-label={itemName(b)} aria-pressed={i === game.selected} onClick={() => { game.selected = i; }} className={`relative h-10 w-10 shrink-0 rounded-none border-2 p-0 sm:h-12 sm:w-12 ${i === game.selected ? "border-primary" : "border-hud-track"}`}>
-                  <div className="absolute inset-1.5" style={{ background: swatch(b) }} />
+                  {b !== WATER_VACUUM && <div className="absolute inset-1.5" style={{ background: swatch(b) }} />}
                   <span className="absolute left-1 top-0 font-display text-[10px] text-hud-ink/70">{i < 9 ? i + 1 : i === 9 ? "0" : ""}</span>
-                  {b === BOMB ? <Bomb className="relative text-hud" /> : b === VENT ? <Wind className="relative text-hud" /> : b === BLAST_DOOR ? <Shield className="relative text-hud" /> : b === CONCRETE ? <Blocks className="relative text-hud" /> : null}
+                  {b === WATER_VACUUM ? <Droplets className="relative text-primary" /> : b === BOMB ? <Bomb className="relative text-hud" /> : b === VENT ? <Wind className="relative text-hud" /> : b === BLAST_DOOR ? <Shield className="relative text-hud" /> : b === CONCRETE ? <Blocks className="relative text-hud" /> : null}
                   <span className="absolute bottom-0 right-1 font-display text-xs text-hud-ink drop-shadow">{game.infinite ? "∞" : game.count(b)}</span>
                 </Button>
               ))}

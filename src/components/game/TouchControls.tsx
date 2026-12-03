@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { Game } from "@/game/sim";
+import { WATER_VACUUM, type Game } from "@/game/sim";
 import { Button } from "@/components/ui/button";
 
 /** On-screen controls for phones/tablets: drag to look, stick to move, buttons for actions. */
@@ -49,7 +49,7 @@ export function TouchControls({ game, onCraft }: { game: Game; onCraft: () => vo
         <Button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); onCraft(); }}>Craft</Button>
         <Button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.useBandage(); }}>Heal</Button>
         <Button className="touch-btn" {...hold(() => { game.mouseL = true; game.attackClick(); }, () => { game.mouseL = false; })}>Mine</Button>
-        <Button className="touch-btn" {...hold(() => game.beginPlacement(), () => { game.placeHeld = false; })}>Place</Button>
+        <Button className="touch-btn" {...hold(() => game.beginPlacement(), () => { game.placeHeld = false; })}>{game.hotbar[game.selected] === WATER_VACUUM ? "Suck" : "Place"}</Button>
         <Button className="touch-btn" {...hold(() => { game.jumpHeld = true; }, () => { game.jumpHeld = false; })}>Jump</Button>
         <Button className="touch-btn" onPointerDown={(e) => { e.stopPropagation(); game.selected = (game.selected + 1) % game.hotbar.length; }}>Next</Button>
       </div>

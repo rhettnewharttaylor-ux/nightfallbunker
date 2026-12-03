@@ -46,3 +46,4 @@ use the editor.
 - World chat uses membership-scoped rows and INSERT-only realtime updates; the database stamps sender names and enforces message length/cooldown to prevent impersonation and cross-world access.
 - Extended codes unlock local simulation tools, never account privileges or remote player actions; new tool state has backward-compatible snapshot defaults — keeps code entry separate from authorization and old saves readable.
 - Mob counts and sandbox clearing live in the pure simulation and include fish; clearing cancels queued charges and the current wave — keeps HUD counts consistent and prevents immediate respawning.
+- Reusable water tools use the shared placement action and bounded connected-water removal through World.set — preserves touch/keyboard parity, edit broadcasts and dirty-chunk updates without terrain damage.

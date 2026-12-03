@@ -9,14 +9,15 @@ const GRAVITY = 24, JUMP = 7.6, SPEED = 4.6, REACH = 5.5;
 const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DROWN_DPS = 10;
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
-export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103, MOB_BOMB = 104;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH, MOB_BOMB];
+export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103, MOB_BOMB = 104, WATER_VACUUM = 105;
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH, MOB_BOMB, WATER_VACUUM];
 export const HOTBAR_SLOTS = 10;
-export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb", [MOB_BOMB]: "Mob charge" };
+export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb", [MOB_BOMB]: "Mob charge", [WATER_VACUUM]: "Water vacuum" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
 
 export type Recipe = { id: string; label: string; out: number; qty: number; cost: [number, number][]; tool?: boolean; hint: string };
 export const RECIPES: Recipe[] = [
+  { id: "water-vacuum", label: "Water vacuum", out: WATER_VACUUM, qty: 1, cost: [[STEEL, 2], [ORE, 3]], hint: "Reusable water-removal tool." },
   { id: "planks", label: "Planks ×4", out: PLANKS, qty: 4, cost: [[LOG, 1]], hint: "Cheap walls. Zombies chew through fast." },
   { id: "brick", label: "Brick ×1", out: BRICK, qty: 1, cost: [[STONE, 2]], hint: "Solid bunker wall." },
   { id: "steel", label: "Steel plate ×1", out: STEEL, qty: 1, cost: [[ORE, 2], [STONE, 1]], hint: "Near-unbreakable. Use for the roof and door." },
@@ -358,10 +359,12 @@ export class Game {
   }
 
   place() {
-    if (this.status !== "playing" || this.paused || !this.target) return;
+    if (this.status !== "playing" || this.paused) return;
     const item = this.hotbar[this.selected];
     if (item === undefined) return;
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
+    if (item === WATER_VACUUM) { this.suckWater(); return; }
+    if (!this.target) return;
     const placementTarget = [WATER, LAVA].includes(this.world.get(this.target.x, this.target.y, this.target.z))
       ? raycast(this.world, this.eye(), this.look(), REACH) ?? this.target
       : this.target;
@@ -396,6 +399,35 @@ export class Game {
     for (const cell of cells) this.world.set(cell.x, cell.y, cell.z, item);
     this.events.push("place");
     this.add(item, -(item === BLAST_DOOR ? 1 : cells.length));
+  }
+
+  /** Drain only connected water in a bounded 5×5×5 area, never through a wall. */
+  private suckWater() {
+    const eye = this.eye();
+    const eyeCell = { x: Math.floor(eye[0]), y: Math.floor(eye[1]), z: Math.floor(eye[2]) };
+    const hit = raycast(this.world, eye, this.look(), REACH, true);
+    const origin = this.world.get(eyeCell.x, eyeCell.y, eyeCell.z) === WATER ? eyeCell : hit;
+    if (!origin || this.world.get(origin.x, origin.y, origin.z) !== WATER) return;
+    const queue = [{ x: origin.x, y: origin.y, z: origin.z }];
+    const seen = new Set<string>();
+    let removed = 0;
+    for (let i = 0; i < queue.length; i++) {
+      const cell = queue[i];
+      if (!cell) continue;
+      const { x, y, z } = cell, key = `${x},${y},${z}`;
+      if (seen.has(key) || Math.abs(x - origin.x) > 2 || Math.abs(y - origin.y) > 2 || Math.abs(z - origin.z) > 2) continue;
+      seen.add(key);
+      if (this.world.get(x, y, z) !== WATER) continue;
+      this.world.set(x, y, z, AIR); removed++;
+      for (const [dx, dy, dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] as const) queue.push({ x: x + dx, y: y + dy, z: z + dz });
+    }
+    if (removed > 0) {
+      this.updateFish(0);
+      this.events.push("break");
+      const message = `Sucked up ${removed} water blocks`;
+      const previous = this.toasts.find((t) => t.text.startsWith("Sucked up "));
+      if (previous) { previous.text = message; previous.t = 3; } else this.toast(message);
+    }
   }
 
   /** Recomputes which electric parts touch a running generator. */
