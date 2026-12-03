@@ -45,3 +45,4 @@ use the editor.
 - Keyboard, mouse and touch start placement through Game.beginPlacement for an immediate first block and simulation-timed repeats — prevents short taps from disappearing between frames.
 - World chat uses membership-scoped rows and INSERT-only realtime updates; the database stamps sender names and enforces message length/cooldown to prevent impersonation and cross-world access.
 - Extended codes unlock local simulation tools, never account privileges or remote player actions; new tool state has backward-compatible snapshot defaults — keeps code entry separate from authorization and old saves readable.
+- Mob counts and sandbox clearing live in the pure simulation and include fish; clearing cancels queued charges and the current wave — keeps HUD counts consistent and prevents immediate respawning.

@@ -1,4 +1,13 @@
 # Roadmap
+- [x] Top priority: 3141 Clear All Mobs (including fish and pending mob charges), nearby counts, optional Settings mob counter, persistent multi-code entry
+- [ ] Remaining top-priority code tools: invisible unbreakable barrier block and PIN-protected keypad door
+- [ ] Water flood recovery: receding source-dependent flows, craftable sponge and sandbox drain-flood button
+- [ ] Duplicate shared-world save investigation/fix: no silent copies, durable active-world binding and explicit copy prompts
+- [ ] Full host-authoritative multiplayer synchronization: time, mobs, edits, events and consent-based tools
+- [ ] Buckets for water/lava; fluid currents, lava flow and water/lava interactions
+- [ ] Thin wall-mounted ladder visuals and support-removal behavior
+- [ ] Zombie drowning and roof-aware sunlight behavior
+- [ ] Sneak edge safety and mobile sprint; armor/equipment; hunting drops, cooking and smelting
 - [ ] Craftable river rafts: launch, board/paddle/steer on keyboard and touch, dismount safely, save with worlds (after current priority)
 - [ ] Current priority: extended code-only tools (omit from public feature lists)
   - [x] Secondary code, existing tools, flight, invisibility, persistent daylight

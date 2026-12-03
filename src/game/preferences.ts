@@ -9,6 +9,7 @@ export const preferencesSchema = z.object({
   renderDistance: z.number().min(24).max(80).default(48),
   quality: z.enum(["eco", "balanced", "high"]).default("balanced"),
   showCoords: z.boolean().default(false), showFps: z.boolean().default(false),
+  showMobCounter: z.boolean().default(false),
   showCrosshair: z.boolean().default(true), invertLook: z.boolean().default(false),
 });
 export type GamePreferences = z.infer<typeof preferencesSchema>;

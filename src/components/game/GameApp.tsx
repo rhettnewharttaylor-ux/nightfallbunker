@@ -257,6 +257,7 @@ export default function GameApp() {
               {game.toasts.map((t, i) => (
                 <div key={i} className="hud-panel text-sm" style={{ opacity: Math.min(1, t.t) }}>{t.text}</div>
               ))}
+              {prefs.showMobCounter && <div className="hud-panel text-xs" role="status" aria-label="Mob counter">Mobs {game.mobCounts().total} · Nearby {game.mobCounts(true).total}</div>}
             </div>
           </div>
 
@@ -328,16 +329,14 @@ export default function GameApp() {
               <fieldset><legend className="mb-2 font-display">Excavation</legend><div className="flex flex-wrap gap-2">{(["single", "tunnel", "room"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.digMode === mode} className={game.digMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.digMode = mode; }}>{mode === "single" ? "1 block" : mode === "room" ? "3×3 room" : "Walkable tunnel"}</Button>)}</div></fieldset>
               <fieldset><legend className="mb-2 font-display">Construction</legend><div className="flex flex-wrap gap-2">{(["single", "wall", "floor"] as const).map((mode) => <Button key={mode} variant="ghost" aria-pressed={game.buildMode === mode} className={game.buildMode === mode ? "bg-primary text-primary-foreground" : "bg-hud-track text-hud-ink"} onClick={() => { game.buildMode = mode; }}>{mode === "single" ? "1 block" : mode === "wall" ? "3×3 wall" : "3×3 floor"}</Button>)}</div></fieldset>
               <h3 className="font-display">Codes</h3>
-              {!game.sandbox ? <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else setCodeError(""); }}>
+              <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else { setCodeError(""); setCode(""); } }}>
                 <input aria-label="Code" type="password" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
                 <Button type="submit">Unlock</Button>{codeError && <p className="w-full text-destructive" role="alert">{codeError}</p>}
-              </form> : <div className="space-y-3">
+              </form>
+              {game.sandbox && <div className="space-y-3">
                 {(["infinite", "invincible", "instantDig"] as const).map((cheat) => <label key={cheat} className="flex items-center justify-between gap-3"><span>{cheat === "infinite" ? "Infinite supplies + tools" : cheat === "invincible" ? "Invincible" : "Instant excavation"}</span><input type="checkbox" checked={game[cheat]} onChange={(e) => game.setCheat(cheat, e.target.checked)} /></label>)}
-                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" disabled={game.alwaysDay} onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearHorde()}>Clear horde</Button></div>
-                {!game.extendedSandbox && <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!game.unlockSandbox(code)) setCodeError("Incorrect code"); else { setCodeError(""); setCode(""); } }}>
-                  <input aria-label="Code" type="password" className="min-w-0 flex-1 bg-hud-track px-2 py-2 text-hud-ink" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-                  <Button type="submit">Unlock</Button>{codeError && <p className="w-full text-destructive" role="alert">{codeError}</p>}
-                </form>}
+                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" disabled={game.alwaysDay} onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearAllMobs()}>Clear All Mobs</Button></div>
+                <p role="status" aria-label="Nearby mobs">Nearby (32 blocks): {game.mobCounts(true).hostiles} hostiles · {game.mobCounts(true).animals} animals · {game.mobCounts(true).fish} fish</p>
                 <SandboxTools game={game} />
               </div>}
               </div>

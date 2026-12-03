@@ -177,6 +177,23 @@ export class Game {
   }
   setSun(night: boolean) { if (this.sandbox && !(night && this.alwaysDay)) this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12); }
   clearHorde() { if (this.sandbox) this.zombies = []; }
+  /** Count real creatures, not decoys or pending charges, within a 32-block sphere. */
+  mobCounts(nearby = false) {
+    const within = (mob: { x: number; y: number; z: number }) => !nearby || Math.hypot(mob.x - this.p.x, mob.y - this.p.y, mob.z - this.p.z) <= 32;
+    const hostiles = this.zombies.filter(within).length;
+    const animals = this.animals.filter(within).length;
+    const fish = this.fish.filter(within).length;
+    return { hostiles, animals, fish, total: hostiles + animals + fish };
+  }
+  clearAllMobs() {
+    if (!this.sandbox) return false;
+    const count = this.mobCounts().total;
+    this.zombies = []; this.animals = []; this.fish = []; this.mobCharges = [];
+    // Cancel this night's remaining wave so the button does not immediately refill it.
+    this.spawnedThisNight = this.spawnQuota; this.spawnT = 0;
+    this.toast(`Cleared ${count} mobs`);
+    return true;
+  }
 
   start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number; creative?: boolean } = {}) {
     setMapSize(MAP_SIZES[opts.size ?? "small"]);
