@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Game, RECIPES } from "@/game/sim";
+import { Game, RECIPES, type Zombie } from "@/game/sim";
 import { AIR, BED, CONCRETE, GENERATOR, ORE, PLANKS, STEEL, STEEL_BARRICADE, TURRET, WIRE, WOOD_BARRICADE } from "@/game/world";
 import { clearShot, hordeQuota, hordeSpeed } from "@/game/defense";
 import { restoreGame, snapshotGame } from "@/game/saves";
@@ -13,7 +13,7 @@ function arena() {
   return g;
 }
 function zombie(g: Game, x = 36.5) {
-  const z = { id: 999, x, y: 11, z: 32.5, hp: 100, vy: 0, cd: 0, breakT: 0, ground: true, hurt: 0, yaw: 0 };
+  const z: Zombie = { id: 999, x, y: 11, z: 32.5, hp: 100, vy: 0, cd: 0, breakT: 0, ground: true, hurt: 0, yaw: 0 };
   g.zombies.push(z); return z;
 }
 function seal(g: Game) {
@@ -24,6 +24,18 @@ function seal(g: Game) {
 }
 
 describe("bunker defenses", () => {
+  it.each([STEEL, STEEL_BARRICADE])("steel defense %s cannot be broken through by any zombie kind", (block) => {
+    for (const kind of ["walker", "runner", "brute"] as const) {
+      const g = arena(); g.time = g.dayLen + 1; g.spawnQuota = 0; g.invincible = true;
+      for (let z = 0; z < 64; z++) for (let y = 11; y <= 14; y++) g.world.set(34, y, z, block);
+      const attacker = zombie(g, 35.5); attacker.kind = kind; attacker.breakT = 999;
+      for (let i = 0; i < 600; i++) g.step(0.05);
+      expect(g.zombies).toContain(attacker);
+      expect(attacker.x).toBeGreaterThanOrEqual(35.3);
+      for (let z = 0; z < 64; z++) for (let y = 11; y <= 14; y++) expect(g.world.get(34, y, z)).toBe(block);
+      expect(g.world.solid(34, 11, 32, true)).toBe(true);
+    }
+  });
   it("later nights increase horde size and movement speed, with a bounded quota", () => {
     expect(hordeQuota(1)).toBe(5); expect(hordeQuota(4)).toBe(14);
     expect(hordeQuota(100)).toBe(100);

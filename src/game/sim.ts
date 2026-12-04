@@ -1,7 +1,7 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
-import { poweredNetwork } from "./power";
+import { EnergySystem, FUEL_SECONDS } from "./energy";
 import { clearShot, enclosedRoom, hordeQuota, hordeSpeed, SLEEP_SAFE_RADIUS, TURRET_DAMAGE, TURRET_INTERVAL, TURRET_RANGE } from "./defense";
-import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, GLASS, STONE_BRICKS, IRON_BARS, TORCH, SAND, setMapSize, MAP_SIZES, type MapSize } from "./world";
+import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, GLASS, STONE_BRICKS, IRON_BARS, TORCH, SAND, BARRIER, KEYPAD_DOOR, SPONGE, SOLAR_PANEL, BATTERY, setMapSize, MAP_SIZES, type MapSize } from "./world";
 export type WorldSettings = { seed: string; size: MapSize; dayLen: number; creative?: boolean };
 
 export const DAY_LEN = 140, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
@@ -10,7 +10,7 @@ const AIR_MAX = 10, PLACE_REPEAT = 0.25, SAFE_FALL_SPEED = 13, FALL_DMG = 7, DRO
 const PW = 0.3, PH = 1.75, EYE = 1.6;
 
 export const BANDAGE = 100, PICKAXE = 101, SWORD = 102, BOMB = 103, MOB_BOMB = 104, WATER_VACUUM = 105;
-export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH, MOB_BOMB, WATER_VACUUM];
+export const HOTBAR = [DIRT, PLANKS, STONE, BRICK, STEEL, LOG, DOOR, SPIKES, LAMP, LADDER, VENT, BLAST_DOOR, CONCRETE, BOMB, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, WATER, LAVA, SAND, GLASS, STONE_BRICKS, IRON_BARS, TORCH, MOB_BOMB, WATER_VACUUM, BARRIER, KEYPAD_DOOR, SPONGE, SOLAR_PANEL, BATTERY];
 export const HOTBAR_SLOTS = 10;
 export const ITEM_NAMES: Record<number, string> = { [BANDAGE]: "Bandage", [PICKAXE]: "Pickaxe", [SWORD]: "Sword", [LEAVES]: "Fiber", [BOMB]: "Clearing bomb", [MOB_BOMB]: "Mob charge", [WATER_VACUUM]: "Water vacuum" };
 export const itemName = (i: number) => ITEM_NAMES[i] ?? BLOCKS[i]?.name ?? "?";
@@ -20,7 +20,7 @@ export const RECIPES: Recipe[] = [
   { id: "water-vacuum", label: "Water vacuum", out: WATER_VACUUM, qty: 1, cost: [[STEEL, 2], [ORE, 3]], hint: "Reusable water-removal tool." },
   { id: "planks", label: "Planks ×4", out: PLANKS, qty: 4, cost: [[LOG, 1]], hint: "Cheap walls. Zombies chew through fast." },
   { id: "brick", label: "Brick ×1", out: BRICK, qty: 1, cost: [[STONE, 2]], hint: "Solid bunker wall." },
-  { id: "steel", label: "Steel plate ×1", out: STEEL, qty: 1, cost: [[ORE, 2], [STONE, 1]], hint: "Near-unbreakable. Use for the roof and door." },
+  { id: "steel", label: "Steel plate ×1", out: STEEL, qty: 1, cost: [[ORE, 2], [STONE, 1]], hint: "Zombies cannot break through steel." },
   { id: "door", label: "Bunker door", out: DOOR, qty: 1, cost: [[STEEL, 2], [PLANKS, 2]], hint: "You walk through it, zombies can't. Very tough." },
   { id: "spikes", label: "Spike trap ×2", out: SPIKES, qty: 2, cost: [[ORE, 2], [PLANKS, 1]], hint: "Place outside your walls. Shreds zombies standing on it." },
   { id: "lamp", label: "Lamp ×2", out: LAMP, qty: 2, cost: [[ORE, 1], [LEAVES, 2]], hint: "Lights up your bunker." },
@@ -29,7 +29,10 @@ export const RECIPES: Recipe[] = [
   { id: "blast", label: "Blast door", out: BLAST_DOOR, qty: 1, cost: [[STEEL, 4], [ORE, 2]], hint: "Two blocks tall. Triple a bunker door's strength." },
   { id: "concrete", label: "Reinforced concrete ×4", out: CONCRETE, qty: 4, cost: [[STONE, 4], [ORE, 1]], hint: "Heavy-duty bunker walls and ceilings." },
   { id: "bomb", label: "Clearing bomb", out: BOMB, qty: 1, cost: [[ORE, 6], [STONE, 4]], hint: "Excavates a 4-block radius after a 3-second fuse." },
-  { id: "generator", label: "Generator", out: GENERATOR, qty: 1, cost: [[STEEL, 2], [ORE, 3]], hint: "Powers touching wire and electric parts." },
+  { id: "generator", label: "Generator", out: GENERATOR, qty: 1, cost: [[STEEL, 2], [ORE, 3]], hint: "Burns wood or collected lava to power wired parts." },
+  { id: "solar", label: "Solar panel", out: SOLAR_PANEL, qty: 1, cost: [[STEEL, 2], [GLASS, 2], [ORE, 3]], hint: "Produces power in daylight with an unobstructed sky." },
+  { id: "battery", label: "Battery", out: BATTERY, qty: 1, cost: [[STEEL, 3], [ORE, 4]], hint: "Stores surplus power for the night." },
+  { id: "sponge", label: "Sponge", out: SPONGE, qty: 1, cost: [[LEAVES, 6], [SAND, 2]], hint: "Keeps a 5×5×5 area dry while placed." },
   { id: "wire", label: "Copper wire ×6", out: WIRE, qty: 6, cost: [[ORE, 1]], hint: "Connect a generator to powered parts." },
   { id: "plight", label: "Powered light ×2", out: POWER_LAMP, qty: 2, cost: [[ORE, 1], [STONE, 1]], hint: "Bright when connected to power." },
   { id: "pdoor", label: "Powered door", out: POWER_DOOR, qty: 1, cost: [[STEEL, 3], [ORE, 2]], hint: "Opens for you only while powered. Zombies can never pass." },
@@ -82,6 +85,7 @@ export class Game {
   /** Assign an inventory item to a quick slot; swap duplicates rather than losing a slot. */
   equip(item: number, slot = this.selected) {
     if (item === MOB_BOMB && !this.extendedSandbox) return false;
+    if ([BARRIER, KEYPAD_DOOR].includes(item) && !this.sandbox) return false;
     if (!HOTBAR.includes(item) || !Number.isInteger(slot) || slot < 0 || slot >= HOTBAR_SLOTS) return false;
     const old = this.hotbar[slot];
     if (old === undefined) return false;
@@ -122,6 +126,9 @@ export class Game {
   flightLift = 0;
   creative = false;
   powered = new Set<string>();
+  energy = new EnergySystem();
+  unlimitedEnergy = false;
+  keypadPin = "";
   powerT = 0;
   defenseParts: { x: number; y: number; z: number; block: number; key: string }[] = [];
   decorParts: { x: number; y: number; z: number; block: number; key: string }[] = [];
@@ -195,6 +202,47 @@ export class Game {
     this.toast(`Cleared ${count} mobs`);
     return true;
   }
+  giveCodeBlock(item: number, pin = "") {
+    if (!this.sandbox || ![BARRIER, KEYPAD_DOOR].includes(item)) return false;
+    if (item === KEYPAD_DOOR) {
+      if (!/^\d{4}$/.test(pin)) return false;
+      this.keypadPin = pin;
+    }
+    this.add(item, 1); this.equip(item); this.toast(`${itemName(item)} equipped`); return true;
+  }
+  removeTargetBarrier() {
+    const t = this.target;
+    if (!this.sandbox || !t || this.world.get(t.x,t.y,t.z) !== BARRIER) return false;
+    this.world.set(t.x,t.y,t.z,AIR); return true;
+  }
+  keypadTarget() {
+    const t = this.target;
+    if (!t || this.world.get(t.x,t.y,t.z) !== KEYPAD_DOOR) return null;
+    const y = this.world.get(t.x,t.y-1,t.z) === KEYPAD_DOOR ? t.y-1 : t.y;
+    return { x: t.x, y, z: t.z, key: `${t.x},${y},${t.z}` };
+  }
+  useKeypad(x: number, y: number, z: number, pin: string) {
+    const door = this.world.keypadDoors.get(`${x},${y},${z}`);
+    if (!door || this.world.get(x,y,z) !== KEYPAD_DOOR || Math.hypot(x+0.5-this.p.x,y+1-this.p.y,z+0.5-this.p.z) > REACH || !/^\d{4}$/.test(pin) || door.pin !== pin) return false;
+    const p = this.p;
+    if (door.open && p.x + PW > x && p.x - PW < x + 1 && p.z + PW > z && p.z - PW < z + 1 && p.y + PH > y && p.y < y + 2) { this.toast("Step out of the doorway before locking it"); return false; }
+    door.open = !door.open; this.world.doorChanged(x,y,z); this.toast(door.open ? "Door unlocked" : "Door locked"); return true;
+  }
+  drainFlood() {
+    if (!this.sandbox) return false;
+    const count = this.world.drainFlood(); this.updateFish(0); this.toast(`Drained ${count} floodwater blocks`); return true;
+  }
+  setUnlimitedEnergy(on: boolean) {
+    if (!this.sandbox) return false;
+    this.unlimitedEnergy = on; this.updatePower(); return true;
+  }
+  fuelGenerator(x: number, y: number, z: number, item: number) {
+    const seconds = FUEL_SECONDS[item];
+    if (!seconds || this.count(item) < 1 || this.world.get(x,y,z) !== GENERATOR || Math.hypot(x+0.5-this.p.x,y+0.5-this.p.y,z+0.5-this.p.z) > REACH) return false;
+    this.energy.rebuild(this.world);
+    const device = this.energy.devices[`${x},${y},${z}`]; if (!device || device.fuel + seconds > 600) return false;
+    this.add(item,-1); device.fuel += seconds; this.updatePower(); this.toast(`Generator fueled: ${Math.ceil(device.fuel)} seconds`); return true;
+  }
 
   start(seed: number | string = Math.floor(Math.random() * 1e6), opts: { size?: MapSize; dayLen?: number; creative?: boolean } = {}) {
     setMapSize(MAP_SIZES[opts.size ?? "small"]);
@@ -202,6 +250,10 @@ export class Game {
     const n = typeof seed === "number" ? seed : /^\d+$/.test(seed.trim()) ? Number(seed) : [...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) >>> 0;
     this.seed = n;
     this.world.generate(n);
+    this.energy = new EnergySystem(); this.energy.rebuild(this.world);
+    // Existing bunker emergency generators start fueled; player-built ones start empty.
+    for (const device of Object.values(this.energy.devices)) device.fuel = 120;
+    this.unlimitedEnergy = false; this.keypadPin = "";
     this.p = { x: W / 2 + 0.5, y: this.world.surface(W / 2, D / 2) + 0.01, z: D / 2 + 0.5, vy: 0, ground: false, yaw: Math.PI, pitch: 0, health: 100 };
     this.inv = { [PLANKS]: 6 };
     this.tools = { pick: false, sword: false };
@@ -362,6 +414,8 @@ export class Game {
     if (this.status !== "playing" || this.paused) return;
     const item = this.hotbar[this.selected];
     if (item === undefined) return;
+    if ([BARRIER, KEYPAD_DOOR].includes(item) && !this.sandbox) return;
+    if (item === KEYPAD_DOOR && !/^\d{4}$/.test(this.keypadPin)) { this.toast("Set a four-digit door PIN in Codes first"); return; }
     if (this.count(item) < 1) { this.toast(`Out of ${itemName(item)}`); return; }
     if (item === WATER_VACUUM) { this.suckWater(); return; }
     if (!this.target) return;
@@ -385,20 +439,22 @@ export class Game {
     if (hit(this.p) || this.zombies.some(hit)) return;
     if (item === LADDER && !([[1,0],[-1,0],[0,1],[0,-1]] as const).some(([ox, oz]) => this.world.solid(bx + ox, by, bz + oz, false))) { this.toast("Ladders must be placed against a wall"); return; }
     const cells: { x: number; y: number; z: number }[] = [];
-    const wide = this.buildMode !== "single" && item !== BLAST_DOOR && item !== LADDER;
-    for (let a = wide ? -1 : 0; a <= (wide ? 1 : 0); a++) for (let b = 0; b < (wide ? 3 : item === BLAST_DOOR ? 2 : 1); b++) {
+    const door = item === BLAST_DOOR || item === KEYPAD_DOOR;
+    const wide = this.buildMode !== "single" && !door && item !== LADDER;
+    for (let a = wide ? -1 : 0; a <= (wide ? 1 : 0); a++) for (let b = 0; b < (wide ? 3 : door ? 2 : 1); b++) {
       if (wide && this.buildMode === "floor") cells.push({ x: bx + a, y: by, z: bz + b - 1 });
       else cells.push({ x: bx + (Math.abs(n[2]) >= Math.abs(n[0]) ? a : 0), y: by + b, z: bz + (Math.abs(n[2]) < Math.abs(n[0]) ? a : 0) });
     }
-    if (this.count(item) < (item === BLAST_DOOR ? 1 : cells.length)) { this.toast(`Need ${cells.length} ${itemName(item)}`); return; }
+    if (this.count(item) < (door ? 1 : cells.length)) { this.toast(`Need ${cells.length} ${itemName(item)}`); return; }
     for (const { x: cx, y: cy, z: cz } of cells) {
       if (!this.world.inBounds(cx, cy, cz) || ![AIR, WATER].includes(this.world.get(cx, cy, cz))) { this.toast("Not enough clear space"); return; }
       const overlapsCell = (q: { x: number; y: number; z: number }) => q.x + PW > cx && q.x - PW < cx + 1 && q.z + PW > cz && q.z - PW < cz + 1 && q.y + PH > cy && q.y < cy + 1;
       if (overlapsCell(this.p) || this.zombies.some(overlapsCell)) return;
     }
     for (const cell of cells) this.world.set(cell.x, cell.y, cell.z, item);
+    if (item === KEYPAD_DOOR) this.world.keypadDoors.set(`${bx},${by},${bz}`, { pin: this.keypadPin, open: false });
     this.events.push("place");
-    this.add(item, -(item === BLAST_DOOR ? 1 : cells.length));
+    this.add(item, -(door ? 1 : cells.length));
   }
 
   /** Drain only connected water in a bounded 5×5×5 area, never through a wall. */
@@ -432,12 +488,19 @@ export class Game {
 
   /** Recomputes which electric parts touch a running generator. */
   updatePower() {
-    this.powered = poweredNetwork(this.world, new Set());
+    this.energy.rebuild(this.world);
+    this.powered = this.energy.step(0, this.isNight, this.unlimitedEnergy);
+    this.applyPoweredDoors();
+    this.powerVersion = this.world.structureVersion;
+    this.rebuildDefenseParts();
+  }
+  private applyPoweredDoors() {
     this.world.poweredDoors = new Set([...this.powered].filter((key) => {
       const [x, y, z] = key.split(",").map(Number);
       return x !== undefined && y !== undefined && z !== undefined && this.world.get(x, y, z) === POWER_DOOR;
     }));
-    this.powerVersion = this.world.structureVersion;
+  }
+  private rebuildDefenseParts() {
     this.defenseParts = []; this.decorParts = [];
     for (let i = 0; i < this.world.data.length; i++) {
       const block = this.world.data[i];
@@ -540,6 +603,7 @@ export class Game {
     this.blastFlash = Math.max(0, this.blastFlash - dt);
     this.powerT -= dt;
     if (this.powerT <= 0) { this.powerT = 0.25; if (this.powerVersion !== this.world.structureVersion) this.updatePower(); }
+    this.powered = this.energy.step(dt, this.isNight, this.unlimitedEnergy); this.applyPoweredDoors();
     this.shots = this.shots.filter((shot) => { shot.t -= dt; return shot.t > 0; });
     this.updateTurrets(dt);
     if (!this.isNight && this.phaseLeft <= 15 && this.sirenDay !== this.day) {
@@ -554,7 +618,7 @@ export class Game {
           for (let z = Math.floor(bomb.z) - 4; z <= Math.floor(bomb.z) + 4; z++) {
             if (Math.hypot(x + 0.5 - bomb.x, y + 0.5 - bomb.y, z + 0.5 - bomb.z) > 4) continue;
             const b = this.world.get(x, y, z);
-            if (b === AIR || b === WATER || b === LAVA) continue;
+            if (b === AIR || b === WATER || b === LAVA || b === BARRIER) continue;
             this.world.set(x, y, z, AIR); removed++;
           }
       this.events.push("crash"); this.blastFlash = 0.35; this.toast(`Excavated ${removed} blocks`);
@@ -615,8 +679,8 @@ export class Game {
     // Target + mining
     const hit = raycast(this.world, this.eye(), this.look(), REACH, true);
     this.target = hit ? { x: hit.x, y: hit.y, z: hit.z, n: hit.n } : null;
-    if (this.mouseL && this.target && !this.zombieInSight()) {
-      const blocks = this.miningBlocks();
+    if (this.mouseL && this.target && this.world.get(this.target.x,this.target.y,this.target.z) !== BARRIER && !this.zombieInSight()) {
+      const blocks = this.miningBlocks().filter(({x,y,z}) => this.world.get(x,y,z) !== BARRIER);
       const key = blocks.map(({ x, y, z }) => `${x},${y},${z}`).join(";");
       const need = this.instantDig ? 0.05 : blocks.reduce((sum, { x, y, z }) => sum + (BLOCKS[this.world.get(x, y, z)]?.hardness ?? 0), 0) * (this.tools.pick ? 0.5 : 1);
       if (this.mining.key !== key) this.mining = { key, t: 0, need };
@@ -660,7 +724,8 @@ export class Game {
         else {
           const by = head ? fy + 1 : fy;
           const b = this.world.get(fx, by, fz);
-          if (b !== AIR && b !== WATER && b !== LAVA && b !== SPIKES) {
+          if (b === STEEL || b === STEEL_BARRICADE || b === BARRIER || b === KEYPAD_DOOR) z.breakT = 0;
+          else if (b !== AIR && b !== WATER && b !== LAVA && b !== SPIKES) {
             z.breakT += dt * k.dig;
             if (z.breakT >= (BLOCKS[b]?.hp ?? 1)) { this.world.set(fx, by, fz, AIR); z.breakT = 0; this.events.push("crash"); }
           }

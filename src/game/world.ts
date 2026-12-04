@@ -20,6 +20,7 @@ export const SHRUB = 21;
 export const GENERATOR = 22, WIRE = 23, POWER_LAMP = 24, POWER_DOOR = 25, SHOCK_FENCE = 26;
 export const TURRET = 27, WOOD_BARRICADE = 28, STEEL_BARRICADE = 29, BED = 30;
 export const GLASS = 31, STONE_BRICKS = 32, IRON_BARS = 33, TORCH = 34;
+export const BARRIER = 35, KEYPAD_DOOR = 36, SPONGE = 37, SOLAR_PANEL = 38, BATTERY = 39;
 /** Blocks you can walk through. */
 export const PASSABLE = new Set([AIR, WATER, LAVA, SPIKES, LADDER, SHRUB, SHOCK_FENCE, BED, TORCH]);
 /** Blocks the crosshair passes through. */
@@ -60,6 +61,11 @@ export const BLOCKS: Record<number, { name: string; color: [number, number, numb
   [IRON_BARS]: { name: "Iron bars", color: [0.58, 0.67, 0.7], hardness: 3, hp: 28 },
   [TORCH]: { name: "Torch", color: [1, 0.72, 0.22], hardness: 0.2, hp: 2 },
   [BED]: { name: "Bunker cot", color: [0.38, 0.52, 0.39], hardness: 0.8, hp: 5 },
+  [BARRIER]: { name: "Barrier", color: [0.94, 0.18, 0.15], hardness: Infinity, hp: Infinity },
+  [KEYPAD_DOOR]: { name: "Keypad door", color: [0.32, 0.63, 0.58], hardness: 5, hp: Infinity },
+  [SPONGE]: { name: "Sponge", color: [0.94, 0.82, 0.27], hardness: 0.5, hp: 3 },
+  [SOLAR_PANEL]: { name: "Solar panel", color: [0.23, 0.46, 0.72], hardness: 2, hp: 12 },
+  [BATTERY]: { name: "Battery", color: [0.36, 0.66, 0.39], hardness: 2, hp: 20 },
 };
 
 function hash(x: number, z: number, seed: number) {
@@ -86,6 +92,8 @@ export class World {
   private waterTime = 0;
   bunkers: { x: number; y: number; z: number; entrance: [number, number, number]; hidden: boolean; variant?: "entry" | "store" | "deep" | undefined; vents?: boolean | undefined }[] = [];
   poweredDoors = new Set<string>();
+  keypadDoors = new Map<string, { pin: string; open: boolean }>();
+  private sponges = new Set<number>();
   /** Called for every block change; multiplayer uses it to share edits. */
   onEdit: ((x: number, y: number, z: number, b: number) => void) | null = null;
   idx(x: number, y: number, z: number) { return x + z * this.w + y * this.w * this.d; }
@@ -100,7 +108,16 @@ export class World {
       return;
     }
     const old = this.data[i];
+    if (old === KEYPAD_DOOR) {
+      const baseY = this.get(x, y - 1, z) === KEYPAD_DOOR ? y - 1 : y;
+      this.keypadDoors.delete(`${x},${baseY},${z}`);
+      const partnerY = baseY === y ? y + 1 : y - 1;
+      this.data[i] = b;
+      if (this.get(x, partnerY, z) === KEYPAD_DOOR) this.set(x, partnerY, z, AIR);
+    }
     this.data[i] = b; this.version++;
+    if (old === SPONGE) this.sponges.delete(i);
+    if (b === SPONGE) this.sponges.add(i);
     if (!([AIR, WATER, LAVA].includes(old ?? AIR) && [AIR, WATER, LAVA].includes(b))) this.structureVersion++;
     this.waterLevels.delete(i);
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -113,33 +130,81 @@ export class World {
       }
     }
     this.onEdit?.(x, y, z, b);
+    if (b === SPONGE) {
+      for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) {
+        if (this.get(x + dx, y + dy, z + dz) === WATER) this.set(x + dx, y + dy, z + dz, AIR);
+      }
+    }
   }
   invalidateMeshes() {
     this.version++; this.structureVersion++;
     for (let x = 0; x < this.w; x += TERRAIN_CHUNK) for (let z = 0; z < this.d; z += TERRAIN_CHUNK) this.chunkVersions.set(`${x / TERRAIN_CHUNK},${z / TERRAIN_CHUNK}`, this.version);
   }
+  doorChanged(x: number, _y: number, z: number) {
+    this.version++;
+    for (const [dx,dz] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]] as const) {
+      this.chunkVersions.set(`${Math.floor((x+dx)/TERRAIN_CHUNK)},${Math.floor((z+dz)/TERRAIN_CHUNK)}`, this.version);
+    }
+  }
   /** Resume only exposed water after loading; never scan the whole map every frame. */
   resumeWater() {
     this.waterQueue.clear(); this.waterTime = 0;
+    this.sponges.clear();
+    for (let i = 0; i < this.data.length; i++) if (this.data[i] === SPONGE) this.sponges.add(i);
     for (let i = 0; i < this.data.length; i++) {
       if (this.data[i] !== WATER) continue;
       const x = i % this.w, z = Math.floor(i / this.w) % this.d, y = Math.floor(i / (this.w * this.d));
-      if (this.get(x, y - 1, z) === AIR || [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dz]) => dx !== undefined && dz !== undefined && this.inBounds(x + dx, y, z + dz) && this.get(x + dx, y, z + dz) === AIR)) this.waterQueue.add(i);
+      if (this.waterLevels.has(i) || this.get(x, y - 1, z) === AIR || [[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dz]) => dx !== undefined && dz !== undefined && this.inBounds(x + dx, y, z + dz) && this.get(x + dx, y, z + dz) === AIR)) this.waterQueue.add(i);
     }
+  }
+  private spongeNear(x: number, y: number, z: number) {
+    if (!this.sponges.size) return false;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) {
+      if (this.inBounds(x + dx, y + dy, z + dz) && this.sponges.has(this.idx(x + dx, y + dy, z + dz))) return true;
+    }
+    return false;
+  }
+  /** Remove placed high sources and all tracked flow, including underground floods. */
+  drainFlood() {
+    let removed = 0;
+    for (let i = 0; i < this.data.length; i++) {
+      if (this.data[i] !== WATER) continue;
+      const y = Math.floor(i / (this.w * this.d));
+      if (y < SEA && !this.waterLevels.has(i)) continue;
+      this.set(i % this.w, y, Math.floor(i / this.w) % this.d, AIR); removed++;
+    }
+    return removed;
   }
   /** Gravity first, then bounded lateral spreading, processed in small batches. */
   stepWater(dt: number) {
     this.waterTime += dt;
     if (this.waterTime < 0.15) return;
     this.waterTime = 0;
-    const batch = [...this.waterQueue].slice(0, 96);
+    const batch: number[] = [];
+    for (const i of this.waterQueue) { batch.push(i); if (batch.length === 96) break; }
     for (const i of batch) {
       this.waterQueue.delete(i);
       if (this.data[i] !== WATER) continue;
       const x = i % this.w, z = Math.floor(i / this.w) % this.d, y = Math.floor(i / (this.w * this.d));
-      const level = this.waterLevels.get(i) ?? 0;
+      if (this.spongeNear(x, y, z)) { this.set(x, y, z, AIR); continue; }
+      let level = this.waterLevels.get(i) ?? 0;
+      if (level > 0) {
+        let supplied = WATER_REACH + 1;
+        if (this.get(x, y + 1, z) === WATER) supplied = Math.max(1, this.waterLevels.get(this.idx(x, y + 1, z)) ?? 0);
+        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]] as const) {
+          if (this.get(x + dx, y, z + dz) !== WATER || [AIR, WATER].includes(this.get(x + dx, y - 1, z + dz))) continue;
+          supplied = Math.min(supplied, (this.waterLevels.get(this.idx(x + dx, y, z + dz)) ?? 0) + 1);
+        }
+        if (supplied > WATER_REACH) { this.set(x, y, z, AIR); continue; }
+        if (supplied !== level) {
+          level = supplied; this.waterLevels.set(i, level);
+          for (const [dx, dy, dz] of [[1,0,0],[-1,0,0],[0,-1,0],[0,0,1],[0,0,-1]] as const) {
+            if (this.get(x + dx, y + dy, z + dz) === WATER) this.waterQueue.add(this.idx(x + dx, y + dy, z + dz));
+          }
+        }
+      }
       const spread = (nx: number, ny: number, nz: number, nextLevel: number) => {
-        if (!this.inBounds(nx, ny, nz) || ny < 1 || this.get(nx, ny, nz) !== AIR) return;
+        if (!this.inBounds(nx, ny, nz) || ny < 1 || this.get(nx, ny, nz) !== AIR || this.spongeNear(nx, ny, nz)) return;
         this.set(nx, ny, nz, WATER); this.waterLevels.set(this.idx(nx, ny, nz), nextLevel);
       };
       if (y > 1 && this.get(x, y - 1, z) === AIR) { spread(x, y - 1, z, Math.max(1, level)); this.waterQueue.add(i); continue; }
@@ -154,6 +219,10 @@ export class World {
     if (y < 0 || x < 0 || z < 0 || x >= this.w || z >= this.d) return true;
     if (y >= H) return false;
     const b = this.data[this.idx(x, y, z)] as number;
+    if (b === KEYPAD_DOOR) {
+      const baseY = this.get(x, y - 1, z) === KEYPAD_DOOR ? y - 1 : y;
+      return zombie || !this.keypadDoors.get(`${x},${baseY},${z}`)?.open;
+    }
     if (b === POWER_DOOR) return zombie || !this.poweredDoors.has(`${x},${y},${z}`);
     if (b === DOOR || b === BLAST_DOOR) return zombie;
     return !PASSABLE.has(b);
@@ -166,7 +235,7 @@ export class World {
     if (this.w !== W || this.d !== D) { this.w = W; this.d = D; this.data = new Uint8Array(W * D * H); }
     this.generating = true; this.waterQueue.clear(); this.waterLevels.clear(); this.waterTime = 0; this.chunkVersions.clear();
     this.data.fill(0);
-    this.bunkers = []; this.poweredDoors.clear();
+    this.bunkers = []; this.poweredDoors.clear(); this.keypadDoors.clear(); this.sponges.clear();
     const cx = W / 2, cz = D / 2;
     for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
       const n = smooth(x / 14, z / 14, seed) * 0.65 + smooth(x / 5, z / 5, seed + 7) * 0.35;
@@ -303,19 +372,23 @@ const FACES: { n: [number, number, number]; c: [number, number, number][]; shade
   { n: [0, 0, -1], c: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], shade: 0.7 },
 ];
 
-export function buildMesh(w: World, layer: "solid" | "water" | "glass" = "solid", bounds = { x: 0, z: 0, width: w.w, depth: w.d }) {
+export function buildMesh(w: World, layer: "solid" | "water" | "glass" | "barrier" = "solid", bounds = { x: 0, z: 0, width: w.w, depth: w.d }) {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], ind: number[] = [];
   for (let y = 0; y < H; y++) for (let z = bounds.z; z < Math.min(w.d, bounds.z + bounds.depth); z++) for (let x = bounds.x; x < Math.min(w.w, bounds.x + bounds.width); x++) {
     const b = w.data[w.idx(x, y, z)] as number;
-    if (!b || (layer === "water" ? b !== WATER : layer === "glass" ? b !== GLASS : b === WATER || b === GLASS)) continue;
+    if (!b || (layer === "barrier" ? b !== BARRIER : layer === "water" ? b !== WATER : layer === "glass" ? b !== GLASS : b === WATER || b === GLASS || b === BARRIER)) continue;
     const block = BLOCKS[b];
     if (!block) continue;
+    if (b === KEYPAD_DOOR) {
+      const baseY = w.get(x,y-1,z) === KEYPAD_DOOR ? y-1 : y;
+      if (w.keypadDoors.get(`${x},${baseY},${z}`)?.open) continue;
+    }
     if ([TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, IRON_BARS, TORCH].includes(b)) continue;
     const base = block.color;
     const tint = b === LAMP || b === LAVA ? 1.15 : 0.9 + hash(x * 3 + y, z * 5 - y, 99) * 0.2;
     for (const f of FACES) {
       const nb = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      if (nb !== AIR && !(nb === GLASS && b !== GLASS) && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB) && ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, IRON_BARS, TORCH].includes(nb)) continue;
+      if (nb !== AIR && nb !== BARRIER && !(nb === GLASS && b !== GLASS) && !(nb === LEAVES && b !== LEAVES) && !(FLUID.has(nb) && nb !== b) && !(nb === SPIKES && b !== SPIKES) && !(nb === LADDER && b !== LADDER) && !(nb === SHRUB && b !== SHRUB) && ![TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, IRON_BARS, TORCH].includes(nb)) continue;
       if (f.n[1] === -1 && y === 0) continue;
       const i0 = pos.length / 3;
       let s = f.shade * tint;
@@ -330,7 +403,7 @@ export function buildMesh(w: World, layer: "solid" | "water" | "glass" = "solid"
         nor.push(f.n[0], f.n[1], f.n[2]);
         col.push(c[0] * s, c[1] * s, c[2] * s);
       }
-      const tile = b === GLASS ? 15 : b === STONE_BRICKS ? 16 : b === GENERATOR ? 12 : b === SHOCK_FENCE ? 13 : b === WIRE ? 14 : b === VENT ? 1 : b === BLAST_DOOR || b === POWER_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
+      const tile = b === GLASS ? 15 : b === STONE_BRICKS ? 16 : b === GENERATOR || b === BATTERY ? 12 : b === SOLAR_PANEL ? 16 : b === SHOCK_FENCE ? 13 : b === WIRE ? 14 : b === VENT ? 1 : b === BLAST_DOOR || b === POWER_DOOR || b === KEYPAD_DOOR ? 2 : b === CONCRETE ? 3 : b === LOG || b === BIRCH ? 4 : b === LEAVES || b === SHRUB || b === SPONGE ? 5 : b === STONE || b === ORE ? 6 : b === WATER ? 7 : b === GRASS && f.n[1] === 1 ? 8 : b === DIRT || b === SAND || (b === GRASS && f.n[1] === -1) ? 9 : b === PLANKS || b === LADDER ? 10 : b === BRICK ? 11 : 0;
       uv.push(tile / 17, 0, tile / 17, 1, (tile + 1) / 17, 1, (tile + 1) / 17, 0);
       ind.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
     }

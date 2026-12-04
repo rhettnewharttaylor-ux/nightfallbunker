@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Current request: zombie-proof steel plates and barricades (all zombie kinds tested)
+- [ ] Next requested: #2 barrier/keypad door, then #3 source-dependent water recovery, sponge and drain-flood button
+- [ ] Then requested: #13 electricity expansion — solar panels, batteries, generator fuel and code-only unlimited energy
 - [x] Requested water vacuum: reusable craftable tool, bounded connected-water suction, keyboard/mouse/touch controls, saved inventory; 99 tests and desktop/tablet checks passed
 - [x] Top priority: 3141 Clear All Mobs (including fish and pending mob charges), nearby counts, optional Settings mob counter, persistent multi-code entry
 - [ ] Remaining top-priority code tools: invisible unbreakable barrier block and PIN-protected keypad door
