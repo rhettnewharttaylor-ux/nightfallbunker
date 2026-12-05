@@ -13,7 +13,7 @@ function updateGeometry(geometry: THREE.BufferGeometry, mesh: ReturnType<typeof 
 }
 
 /** Share materials, cull chunks, and rebuild only the blocks touched by an edit. */
-export function Terrain({ world, texture, time, onReady, showBarriers }: { world: World; texture: THREE.Texture; time: () => number; onReady: () => void; showBarriers: () => boolean }) {
+export function Terrain({ world, texture, time, onReady, showBarriers = () => false }: { world: World; texture: THREE.Texture; time: () => number; onReady: () => void; showBarriers?: () => boolean }) {
   const ready = useRef(false);
   const barriers = useRef<THREE.Group>(null);
   const chunks = useMemo(() => {

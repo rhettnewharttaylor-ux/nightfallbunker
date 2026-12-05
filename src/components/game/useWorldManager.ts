@@ -10,7 +10,7 @@ export function useWorldManager(game: Game) {
   const { user } = useAccount();
   const userRef = useRef(user); userRef.current = user;
   const active = useRef<{ id: string; revision: number; owner: string; guest?: boolean } | null>(null);
-  const [online, setOnline] = useState<{ id: string; host: boolean; code?: string } | null>(null);
+  const [online, setOnline] = useState<{ id: string; host: boolean; ownerId: string; code?: string } | null>(null);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [name, setName] = useState("My bunker world");
@@ -34,7 +34,7 @@ export function useWorldManager(game: Game) {
       const result = await saveFn({ data: { id: current.id, revision: current.revision, name: nameRef.current.trim() || "My bunker world", snapshot: JSON.stringify(snapshotGame(game)) } });
       if (userRef.current?.id !== owner) return false;
       active.current = { ...current, revision: result.revision };
-      setOnline((o) => o ?? { id: current.id, host: true });
+      setOnline((o) => o ?? { id: current.id, host: true, ownerId: owner });
       setMessage("Saved to your account");
       await queryClient.invalidateQueries({ queryKey: ["worlds", owner] });
       return true;
@@ -51,7 +51,7 @@ export function useWorldManager(game: Game) {
       if (userRef.current?.id !== owner) return false;
       restoreGame(game, row.payload); setName(row.name);
       active.current = { id: row.id, revision: row.revision, owner, guest: !row.isOwner };
-      setOnline({ id: row.id, host: row.isOwner, ...(row.invite_code ? { code: row.invite_code } : {}) });
+      setOnline({ id: row.id, host: row.isOwner, ownerId: row.user_id, ...(row.invite_code ? { code: row.invite_code } : {}) });
       setMessage(row.isOwner ? "World restored" : "Joined shared world"); return true;
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not open world"); return false; }
     finally { busy.current = false; setPending(false); }
@@ -59,7 +59,7 @@ export function useWorldManager(game: Game) {
   const invite = async () => {
     if (!active.current || active.current.guest) { if (!(await save())) return; }
     const id = active.current?.id; if (!id) return;
-    try { const { code } = await inviteFn({ data: { id } }); setOnline({ id, host: true, code }); setMessage(`Invite code: ${code}`); }
+    try { const { code } = await inviteFn({ data: { id } }); setOnline({ id, host: true, ownerId: user?.id ?? "", code }); setMessage(`Invite code: ${code}`); }
     catch (e) { setMessage(e instanceof Error ? e.message : "Could not create invite"); }
   };
   const join = async (code: string) => {

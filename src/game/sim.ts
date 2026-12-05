@@ -1,5 +1,6 @@
 // Game rules and simulation. Plain TypeScript; the scene only draws this state.
 import { EnergySystem, FUEL_SECONDS } from "./energy";
+import type { SharedAction, SharedPlayer } from "./multiplayer";
 import { clearShot, enclosedRoom, hordeQuota, hordeSpeed, SLEEP_SAFE_RADIUS, TURRET_DAMAGE, TURRET_INTERVAL, TURRET_RANGE } from "./defense";
 import { World, W, D, AIR, GRASS, DIRT, STONE, LOG, LEAVES, PLANKS, BRICK, ORE, STEEL, BLOCKS, raycast, WATER, LAVA, DOOR, SPIKES, LAMP, BIRCH, SEA, LADDER, VENT, BLAST_DOOR, CONCRETE, GENERATOR, WIRE, POWER_LAMP, POWER_DOOR, SHOCK_FENCE, TURRET, WOOD_BARRICADE, STEEL_BARRICADE, BED, GLASS, STONE_BRICKS, IRON_BARS, TORCH, SAND, BARRIER, KEYPAD_DOOR, SPONGE, SOLAR_PANEL, BATTERY, setMapSize, MAP_SIZES, type MapSize } from "./world";
 export type WorldSettings = { seed: string; size: MapSize; dayLen: number; creative?: boolean };
@@ -68,6 +69,16 @@ export class Game {
   world = new World();
   status: "title" | "playing" | "dead" = "title";
   paused = false;
+  netRole: "host" | "follower" | null = null;
+  netPlayers: SharedPlayer[] = [];
+  netSharedTools = false;
+  netToolsAllowed: (() => boolean) | null = null;
+  onNetAction: ((action: SharedAction) => void) | null = null;
+  onNetDamage: ((id: string, damage: number) => void) | null = null;
+  private sharedToolsAllowed() {
+    if (!this.netRole || this.netToolsAllowed?.()) return true;
+    this.toast("Everyone must enable shared code tools first"); return false;
+  }
   dayLen = DAY_LEN; nightLen = NIGHT_LEN;
   get cycle() { return this.dayLen + this.nightLen; }
   p = { x: W / 2, y: 20, z: D / 2, vy: 0, ground: false, yaw: 0, pitch: 0, health: 100 };
@@ -151,6 +162,10 @@ export class Game {
   }
   setExtendedCheat(cheat: ExtendedCheat, on: boolean) {
     if (!this.extendedSandbox) return false;
+    if (cheat === "alwaysDay" && this.netRole) {
+      if (!this.sharedToolsAllowed()) return false;
+      if (this.netRole === "follower") { this.onNetAction?.({ type: "alwaysDay", on }); return true; }
+    }
     this[cheat] = on;
     if (cheat === "alwaysDay" && on) this.setSun(false);
     if (cheat === "flight") this.p.vy = 0;
@@ -183,7 +198,11 @@ export class Game {
     if (cheat === "infinite" && on) { this.tools.pick = true; this.tools.sword = true; }
     return true;
   }
-  setSun(night: boolean) { if (this.sandbox && !(night && this.alwaysDay)) this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12); }
+  setSun(night: boolean) {
+    if (!this.sandbox || (night && this.alwaysDay) || !this.sharedToolsAllowed()) return;
+    if (this.netRole === "follower") { this.onNetAction?.({ type: "sun", night }); return; }
+    this.time = Math.floor(this.time / this.cycle) * this.cycle + (night ? this.dayLen + 1 : 12);
+  }
   clearHorde() { if (this.sandbox) this.zombies = []; }
   /** Count real creatures, not decoys or pending charges, within a 32-block sphere. */
   mobCounts(nearby = false) {
@@ -195,6 +214,8 @@ export class Game {
   }
   clearAllMobs() {
     if (!this.sandbox) return false;
+    if (!this.sharedToolsAllowed()) return false;
+    if (this.netRole === "follower") { this.onNetAction?.({ type: "clear" }); return true; }
     const count = this.mobCounts().total;
     this.zombies = []; this.animals = []; this.fish = []; this.mobCharges = [];
     // Cancel this night's remaining wave so the button does not immediately refill it.
@@ -343,6 +364,7 @@ export class Game {
     if (this.status !== "playing" || this.paused) return;
     const z = this.zombieInSight();
     if (!z) { this.hitAnimal(); return; }
+    if (this.netRole === "follower") { this.onNetAction?.({ type: "attack", mob: z.id, animal: false }); this.events.push("hit"); return; }
     const dmg = this.tools.sword ? 50 : 20;
     z.hp -= dmg; z.hurt = 0.2; this.events.push("hit");
     const [lx, , lz] = this.look();
@@ -357,6 +379,7 @@ export class Game {
     const o = this.eye(), d = this.look();
     const a = this.animals.find((q) => { const cx = q.x - o[0], cy = q.y + 0.5 - o[1], cz = q.z - o[2], t = cx * d[0] + cy * d[1] + cz * d[2]; return t > 0 && t < 3.6 && (cx - d[0] * t) ** 2 + (cy - d[1] * t) ** 2 + (cz - d[2] * t) ** 2 < 0.5; });
     if (!a) return;
+    if (this.netRole === "follower") { this.onNetAction?.({ type: "attack", mob: a.id, animal: true }); this.events.push("hit"); return; }
     a.hp -= this.tools.sword ? 50 : 20; a.hurt = 0.2; a.turn = 0; a.yaw = Math.atan2(a.x - this.p.x, a.z - this.p.z); this.events.push("hit");
     if (a.hp <= 0) { this.animals = this.animals.filter((q) => q !== a); this.add(BANDAGE, 1); this.add(LEAVES, 2); this.toast(`The ${a.kind} dropped a bandage and fiber`); }
   }
@@ -426,12 +449,17 @@ export class Game {
     const bx = x + n[0], by = y + n[1], bz = z + n[2];
     if (item === MOB_BOMB) {
       if (!this.extendedSandbox || !this.world.inBounds(bx, by, bz) || this.mobCharges.length >= 8) return;
-      this.mobCharges.push({ x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3, ...this.mobLoadout });
+      if (!this.sharedToolsAllowed()) return;
+      const charge = { x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3, ...this.mobLoadout };
+      if (this.netRole === "follower") this.onNetAction?.({ type: "charge", charge });
+      else this.mobCharges.push(charge);
       this.add(MOB_BOMB, -1); this.toast("Mob charge armed — 3 seconds"); return;
     }
     if (item === BOMB) {
       if (!this.world.inBounds(bx, by, bz)) return;
-      this.bombs.push({ x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3 });
+      const bomb = { x: bx + 0.5, y: by + 0.5, z: bz + 0.5, fuse: 3 };
+      if (this.netRole === "follower") this.onNetAction?.({ type: "bomb", bomb });
+      else this.bombs.push(bomb);
       this.add(BOMB, -1); this.toast("Clearing charge armed — 3 seconds"); return;
     }
     if (!this.world.inBounds(bx, by, bz) || ![AIR, WATER].includes(this.world.get(bx, by, bz))) return;
@@ -517,6 +545,7 @@ export class Game {
   /** All controls share the same safety check; sleeping never clears a nearby horde. */
   sleep() {
     if (this.status !== "playing") return false;
+    if (this.netRole === "follower") { this.toast("Ask the host to sleep until dawn"); return false; }
     this.updatePower();
     const cot = this.defenseParts.find((part) => part.block === BED && Math.hypot(part.x + 0.5 - this.p.x, part.y - this.p.y, part.z + 0.5 - this.p.z) <= 3);
     if (!cot) { this.toast("Get close to a bunker cot first"); return false; }
@@ -582,7 +611,11 @@ export class Game {
     const dt = Math.min(rawDt, 0.05);
     for (const t of this.toasts) t.t -= dt;
     this.toasts = this.toasts.filter((t) => t.t > 0);
-    if (this.status !== "playing" || this.paused) return;
+    if (this.status === "title") return;
+    const playerActive = this.status === "playing" && !this.paused;
+    if (!playerActive && this.netRole !== "host") return;
+    const p = this.p;
+    if (this.netRole !== "follower") {
     this.world.stepWater(dt); this.updateFish(dt);
     const wasNight = this.isNight;
     if (this.alwaysDay) this.time = Math.floor(this.time / this.cycle) * this.cycle + 12;
@@ -637,9 +670,11 @@ export class Game {
       this.spawnT -= dt;
       if (this.spawnT <= 0) { this.spawnZombie(); this.spawnT = (this.nightLen * 0.6) / this.spawnQuota; }
     }
+    }
 
     // Player
-    const p = this.p, k = this.keys;
+    if (playerActive) {
+    const k = this.keys;
     const turn = (k.has("ArrowLeft") || k.has("KeyQ") ? 1 : 0) - (k.has("ArrowRight") || k.has("KeyE") ? 1 : 0);
     p.yaw += turn * 2.4 * dt;
     const tilt = (k.has("ArrowUp") ? 1 : 0) - (k.has("ArrowDown") ? 1 : 0);
@@ -697,20 +732,25 @@ export class Game {
         this.mining = { key: "", t: 0, need: 1 };
       }
     } else this.mining = { key: "", t: 0, need: 1 };
+    }
 
     // Zombies
+    if (this.netRole !== "follower") {
     const zs = hordeSpeed(this.day);
     for (const z of this.zombies) {
       z.cd -= dt; z.hurt = Math.max(0, z.hurt - dt);
       if (!this.isNight) z.hp -= 12 * dt; // sunlight burns
       const k = ZOMBIE_KINDS[z.kind ?? "walker"];
-      const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz) || 1;
+      const targets = [{ ...p, id: "", invisible: this.invisible }, ...this.netPlayers].filter((q) => q.health > 0 && !q.invisible);
+      const victim = targets.sort((a, b) => Math.hypot(a.x-z.x,a.y-z.y,a.z-z.z) - Math.hypot(b.x-z.x,b.y-z.y,b.z-z.z))[0];
+      const target = victim ?? p;
+      const dx = target.x - z.x, dz = target.z - z.z, dist = Math.hypot(dx, dz) || 1;
       // Far away zombies drift side to side; the weave fades as they close in.
       const weave = Math.sin(this.time * 0.6 + z.id * 1.7) * 0.9 * Math.min(1, Math.max(0, (dist - 4) / 12));
-      const base = this.invisible ? z.yaw + Math.sin(this.time + z.id) * dt : Math.atan2(dx, dz) + weave;
+      const base = !victim ? z.yaw + Math.sin(this.time + z.id) * dt : Math.atan2(dx, dz) + weave;
       z.yaw = base;
       const ux = Math.sin(base) * k.speed, uz = Math.cos(base) * k.speed;
-      const close = !this.invisible && dist < 0.9;
+      const close = !!victim && dist < 0.9;
       const blocked = close ? false : this.move(z, ux * zs * dt, uz * zs * dt, dt, 0.3, 1.8, true);
       if (close) this.move(z, 0, 0, dt, 0.3, 1.8, true);
       const zf = this.world.get(Math.floor(z.x), Math.floor(z.y + 0.1), Math.floor(z.z));
@@ -731,8 +771,10 @@ export class Game {
           }
         }
       } else z.breakT = Math.max(0, z.breakT - dt * 0.5);
-      if (!this.invisible && dist < 1.2 && Math.abs(p.y - z.y) < 1.6 && z.cd <= 0) {
-        p.health -= k.dmg; z.cd = 1; this.events.push("hurt"); this.hurtFlash = 0.35;
+      if (victim && dist < 1.2 && Math.abs(victim.y - z.y) < 1.6 && z.cd <= 0 && clearShot(this.world, [z.x,z.y+0.9,z.z], [victim.x,victim.y+0.9,victim.z])) {
+        if (victim.id) this.onNetDamage?.(victim.id, k.dmg);
+        else { p.health -= k.dmg; this.events.push("hurt"); this.hurtFlash = 0.35; }
+        z.cd = 1;
       }
     }
     this.zombies = this.zombies.filter((z) => z.hp > 0 && z.y > -5);
@@ -744,6 +786,7 @@ export class Game {
       if (blocked && a.ground) { a.vy = JUMP * 0.9; a.yaw += 1.5; }
     }
     this.animals = this.animals.filter((a) => a.y > -5);
+    }
     if (this.invincible) p.health = 100;
     if (p.health <= 0) { p.health = 0; this.status = "dead"; }
   }

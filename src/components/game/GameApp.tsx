@@ -7,6 +7,8 @@ import { Inventory } from "./Inventory";
 import { AccountWorlds } from "./AccountWorlds";
 import { GameChat } from "./GameChat";
 import { SandboxTools } from "./SandboxTools";
+import { CodeBlocks } from "./CodeBlocks";
+import { DeviceControls } from "./DeviceControls";
 import { nextCameraView } from "@/game/camera";
 import { Multiplayer } from "./Multiplayer";
 import { useWorldManager } from "./useWorldManager";
@@ -210,8 +212,9 @@ export default function GameApp() {
       onMouseDown={onMouseDown} onContextMenu={(e) => e.preventDefault()}>
       <Canvas camera={{ fov: prefs.fov, near: 0.05, far: 120 }} dpr={prefs.quality === "eco" ? 0.75 : prefs.quality === "high" ? [1, 1.5] : [1, 1.25]}>
         <Scene onFps={setFps} prefs={prefs} game={game} onReady={() => wrap.current?.setAttribute("data-scene-ready", "true")} />
-        {user && manager.online && game.status !== "title" && <Multiplayer game={game} worldId={manager.online.id} playerId={user.id} name={(user.user_metadata?.["full_name"] as string | undefined) ?? user.email?.split("@")[0] ?? "Survivor"} onRoster={setRoster} />}
+        {user && manager.online && game.status !== "title" && <Multiplayer game={game} worldId={manager.online.id} ownerId={manager.online.ownerId} playerId={user.id} name={(user.user_metadata?.["full_name"] as string | undefined) ?? user.email?.split("@")[0] ?? "Survivor"} onRoster={setRoster} />}
       </Canvas>
+      <DeviceControls game={game} active={playing && !menu && !inventory && !account && !crafting} />
       {manager.online && game.status !== "title" && roster.length > 0 && <div className="hud-panel pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 !px-3 !py-1 text-xs">Online: {roster.join(", ")}</div>}
 
       {user && manager.online && playing && !menu && !inventory && !account && !crafting && <GameChat key={manager.online.id} worldId={manager.online.id} playerId={user.id} onTyping={onChatTyping} />}
@@ -338,6 +341,8 @@ export default function GameApp() {
                 <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => game.setSun(false)}>Daylight</Button><Button size="sm" disabled={game.alwaysDay} onClick={() => game.setSun(true)}>Nightfall</Button><Button size="sm" onClick={() => game.clearAllMobs()}>Clear All Mobs</Button></div>
                 <p role="status" aria-label="Nearby mobs">Nearby (32 blocks): {game.mobCounts(true).hostiles} hostiles · {game.mobCounts(true).animals} animals · {game.mobCounts(true).fish} fish</p>
                 <SandboxTools game={game} />
+                <CodeBlocks game={game} />
+                {manager.online && <label className="flex items-center justify-between gap-3"><span>Share code tools with this group</span><input type="checkbox" checked={game.netSharedTools} onChange={(e) => { game.netSharedTools = e.target.checked; }} /></label>}
               </div>}
               </div>
             </div>}

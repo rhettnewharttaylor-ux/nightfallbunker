@@ -1,4 +1,7 @@
 # Roadmap
+- [ ] First: fix and verify the white screen on entering the 3D game
+- [ ] Then latest list #3: finish and verify barrier blocks and keypad doors
+- [ ] Then latest list #6: shared multiplayer clock, mobs, combat, health and consent-based code tools
 - [x] Current request: zombie-proof steel plates and barricades (all zombie kinds tested)
 - [ ] Next requested: #2 barrier/keypad door, then #3 source-dependent water recovery, sponge and drain-flood button
 - [ ] Then requested: #13 electricity expansion — solar panels, batteries, generator fuel and code-only unlimited energy

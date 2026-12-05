@@ -36,6 +36,13 @@
       "when": 1796076112826,
       "tag": "0004_shared_world_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796434797932,
+      "tag": "0005_private_world_game_channels",
+      "breakpoints": true
     }
   ]
 }

@@ -39,6 +39,7 @@ use the editor.
 
 - Water uses an edit-triggered bounded queue with saved flow levels; terrain meshes rebuild only dirty chunks and fluid edits do not invalidate power — keeps rivers responsive without whole-world scans per frame.
 - Fish simulation remains in the pure game state and snapshots; scene meshes only interpolate that state — keeps water wildlife and save compatibility testable.
+- Terrain visibility callbacks have safe defaults; Scene explicitly supplies sandbox barrier visibility — optional drawing layers must never prevent terrain from rendering.
 
 - Camera poses and obstruction checks stay in the pure game module; camera views are device preferences, not world rules, so switching perspectives cannot alter mining or saves.
 - Camera rotation uses the simulation's positive-up pitch; fluid raycasts skip the eye cell and placement resolves a solid support behind water — keeps rendered aiming and underwater building consistent.
