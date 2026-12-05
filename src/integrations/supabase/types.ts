@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.18"
+  }
   public: {
     Tables: {
       login_attempts: {
@@ -15,6 +20,7 @@ export type Database = {
           bucket: string
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           bucket: string
@@ -32,6 +38,7 @@ export type Database = {
           user_id: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           user_id: string
           username: string
@@ -55,6 +62,7 @@ export type Database = {
           display_name: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           display_name?: string
           id: string
@@ -71,6 +79,7 @@ export type Database = {
           user_id: string
           world_id: string
         }
+        ComputedFields: never
         Insert: {
           joined_at?: string
           user_id?: string
@@ -100,6 +109,7 @@ export type Database = {
           user_id: string
           world_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -133,19 +143,20 @@ export type Database = {
           id: string
           invite_code: string | null
           name: string
-          payload: Json
+          payload: NonNullable<Json>
           revision: number
           size: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day: number
           id?: string
           invite_code?: string | null
           name: string
-          payload: Json
+          payload: NonNullable<Json>
           revision?: number
           size: string
           updated_at?: string
@@ -157,7 +168,7 @@ export type Database = {
           id?: string
           invite_code?: string | null
           name?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           revision?: number
           size?: string
           updated_at?: string
@@ -313,4 +324,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-
